@@ -7,7 +7,7 @@ This backend provides a remote access server for Android devices. It uses TCP co
 ## Architecture
 
 ```
-Android Device → TCP Connection → FRP Tunnel → Backend Server (0.0.0.0:8080)
+Android Device → TCP Connection → FRP Tunnel → Backend Server (0.0.0.0:4040)
                                               ↓
                                       MongoDB (optional)
 ```
@@ -16,10 +16,10 @@ Android Device → TCP Connection → FRP Tunnel → Backend Server (0.0.0.0:808
 
 ### 1. Network Setup
 
-- **Local TCP Server**: Listens on `0.0.0.0:8080`
-- **FRP Tunnel**: Maps local port 8080 → remote port 6000
+- **Local TCP Server**: Listens on `0.0.0.0:4040`
+- **FRP Tunnel**: Maps local port 4040 → remote port 6009
 - **FRP Server**: `sjc1.clusters.zeabur.com:20073`
-- **Remote Access**: Devices connect to `sjc1.clusters.zeabur.com:6000`
+- **Remote Access**: Devices connect through the FRP remote port `6009`
 
 ### 2. Device Connection
 
@@ -94,7 +94,7 @@ import java.net.Socket;
 
 public class DeviceClient {
     private static final String SERVER_HOST = "sjc1.clusters.zeabur.com";
-    private static final int SERVER_PORT = 6000;  // FRP remote port
+    private static final int SERVER_PORT = 6009;  // FRP remote port
 
     private Socket socket;
     private PrintWriter out;
@@ -199,8 +199,8 @@ cd /home/runner/workspace/frp
 ### 4. Verify
 
 - HTTP API: `http://localhost:5000/api/health`
-- TCP Server: `0.0.0.0:8080` (local)
-- Remote TCP: `sjc1.clusters.zeabur.com:6000` (via FRP)
+- TCP Server: `0.0.0.0:4040` (local)
+- Remote TCP: FRP remote port `6009`
 
 ## Environment Variables
 

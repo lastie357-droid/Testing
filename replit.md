@@ -2,7 +2,7 @@
 
 ## What this is
 A full-stack remote Android device management system:
-- **Backend** (Node/Express) — HTTP API + React dashboard on port 5000, raw TCP device socket on port 6000
+- **Backend** (Node/Express) — HTTP API + React dashboard on port 5000, raw TCP device socket on port 4040
 - **APK Builder** — builds per-user Module + Installer APKs via Gradle
 - **FRP** — fast reverse proxy for tunneling device connections
 

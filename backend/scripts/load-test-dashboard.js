@@ -18,7 +18,7 @@
  *   cd backend && node scripts/load-test-dashboard.js
  *
  * Optional: LOAD_TEST_CONNECTIONS=251, LOAD_TEST_HTTP_PORT=5000,
- *           LOAD_TEST_TCP_PORT=6000
+ *           LOAD_TEST_TCP_PORT=4040
  */
 
 const crypto = require('node:crypto');
@@ -30,7 +30,7 @@ const { performance } = require('node:perf_hooks');
 
 const LOOPBACK = '127.0.0.1';
 const HTTP_PORT = readPort(process.env.LOAD_TEST_HTTP_PORT, 5000);
-const TCP_PORT = readPort(process.env.LOAD_TEST_TCP_PORT, 6000);
+const TCP_PORT = readPort(process.env.LOAD_TEST_TCP_PORT, 4040);
 const CONNECTIONS = readConnectionCount(process.env.LOAD_TEST_CONNECTIONS);
 const RUN_ID = crypto.randomBytes(5).toString('hex');
 const ACCESS_ID = `__loadtest_${RUN_ID}`;

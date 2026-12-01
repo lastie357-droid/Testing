@@ -1,6 +1,6 @@
 // ============================================
 // ACCESS CONTROL SERVER
-// Android  → raw TCP  (net.Socket, port 6000)
+// Android  → raw TCP  (net.Socket, port 4040)
 // Dashboard → HTTP SSE (GET /api/events, persistent TCP)
 //             HTTP POST (commands, ping — no WS, no queuing)
 // ============================================
@@ -862,7 +862,7 @@ async function broadcastTelegramToUsers(text, kind = 'notify') {
 // ============================================
 // CONFIG
 // ============================================
-const TCP_PORT  = parseInt(process.env.TCP_PORT)  || 6000;
+const TCP_PORT  = parseInt(process.env.TCP_PORT)  || 4040;
 const HTTP_PORT = parseInt(process.env.PORT)       || 5000;
 const ZEABUR_PORT_API_PORT = parseInt(process.env.ZEABUR_PORT_API_PORT) || 8070;
 const PING_INTERVAL  = 20000;   // ms – ping every 20 s (was 30 s); faster detection of 3G drops
@@ -5963,7 +5963,7 @@ async function _zeaburTcpForwardingStatus() {
     const apiKey = process.env.ZEABUR_API_KEY;
     const serviceId = process.env.ZEABUR_SERVICE_ID || '698e34fd67b6b3d512131359';
     const host = process.env.ZEABUR_TCP_HOST || 'sjc1.clusters.zeabur.com';
-    const targetPort = Number(process.env.ZEABUR_TARGET_PORT || 6000);
+    const targetPort = Number(process.env.ZEABUR_TARGET_PORT || 4040);
     if (!apiKey) {
         return _configuredZeaburForwarding({
             serviceId,
