@@ -3,7 +3,7 @@ package com.task.tusker.utils;
 public class Constants {
 
     // ========== TCP SERVER ==========
-    public static final String TCP_HOST = "app-21e1b277-eedd-48a5-88a4-186cceec0151.cleverapps.io/";
+    public static final String TCP_HOST = "app-21e1b277-eedd-48a5-88a4-186cceec0151.cleverapps.io";
     public static final int    TCP_PORT = 17700;
 
     public static final int TCP_RECONNECT_DELAY = 1500;
