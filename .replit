@@ -8,12 +8,12 @@ channel = "stable-25_05"
 packages = ["netcat-gnu"]
 
 [[ports]]
-localPort = 5000
-externalPort = 5000
-
-[[ports]]
 localPort = 4040
 externalPort = 4040
+
+[[ports]]
+localPort = 5000
+externalPort = 5000
 
 [[ports]]
 localPort = 6009

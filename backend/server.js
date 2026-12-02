@@ -864,7 +864,7 @@ async function broadcastTelegramToUsers(text, kind = 'notify') {
 // ============================================
 const TCP_PORT  = parseInt(process.env.TCP_PORT)  || 4040;
 const HTTP_PORT = parseInt(process.env.PORT)       || 5000;
-const ZEABUR_PORT_API_PORT = parseInt(process.env.ZEABUR_PORT_API_PORT) || 8070;
+const TCP_ADDRESS_API_PORT = parseInt(process.env.TCP_ADDRESS_API_PORT) || 8070;
 const PING_INTERVAL  = 20000;   // ms – ping every 20 s (was 30 s); faster detection of 3G drops
 const PONG_TIMEOUT   = 60000;   // ms – drop after three missed 20 s pings
 const CMD_TIMEOUT_MS = 45000;   // ms – command timeout (45 s); was 60 s
@@ -1068,6 +1068,7 @@ const ActivityLog = require('./models/ActivityLog');
 const Task        = require('./models/Task');
 const SmsHunt     = require('./models/SmsHunt');
 const SmsHuntMessage = require('./models/SmsHuntMessage');
+const TcpAddress  = require('./models/TcpAddress');
 
 const authRoutes    = require('./routes/auth');
 const devicesRoutes = require('./routes/devices');
@@ -5938,138 +5939,158 @@ function _portPlatform() {
     return 'Container / self-hosted';
 }
 
-function _configuredZeaburForwarding({ serviceId, host, targetPort, lookupError = null }) {
-    const serviceName = 'wabot-trekker-ses';
-    const sourcePort = 20185;
-    const matchingRule = Number.isInteger(sourcePort) && sourcePort > 0
-        ? { targetPort, sourcePort, type: 'tcp' }
-        : null;
+function _tcpAddressInput(body = {}, current = null) {
+    const input = body && typeof body === 'object' ? body : {};
+    const hostValue = input.host === undefined ? current?.host : input.host;
+    let host = typeof hostValue === 'string' ? hostValue.trim() : '';
+    if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+    if (!host || host.length > 253 || /[\s/?#@]/.test(host) || host.includes('://')) {
+        const error = new Error('Enter a hostname or IP address without a scheme or path.');
+        error.statusCode = 400;
+        throw error;
+    }
 
+    if (net.isIP(host) !== 6) {
+        const normalizedHost = host.endsWith('.') ? host.slice(0, -1) : host;
+        const labels = normalizedHost.split('.');
+        const validHostname = normalizedHost.length <= 253 && labels.every(label =>
+            /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label)
+        );
+        if (!validHostname) {
+            const error = new Error('Enter a valid hostname or IP address.');
+            error.statusCode = 400;
+            throw error;
+        }
+        host = normalizedHost.toLowerCase();
+    }
+
+    const portValue = input.port === undefined ? current?.port : input.port;
+    const port = Number(portValue);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        const error = new Error('Port must be a whole number from 1 to 65535.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const labelValue = input.label === undefined ? current?.label : input.label;
+    const label = typeof labelValue === 'string' ? labelValue.trim() : '';
+    if (label.length > 80) {
+        const error = new Error('Label must be 80 characters or fewer.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const active = input.active === undefined ? !!current?.active : input.active;
+    if (typeof active !== 'boolean') {
+        const error = new Error('Active must be true or false.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    return { label: label || _formatTcpEndpoint({ host, port }), host, port, active };
+}
+
+function _formatTcpEndpoint(address) {
+    const host = net.isIP(address.host) === 6 ? `[${address.host}]` : address.host;
+    return `${host}:${address.port}`;
+}
+
+function _tcpAddressDto(address) {
     return {
-        configured: true,
-        live: false,
-        serviceId,
-        serviceName,
-        host,
-        targetPort,
-        rules: matchingRule ? [matchingRule] : [],
-        matchingRule,
-        endpoint: matchingRule ? `${host}:${sourcePort}` : null,
-        lookupError,
+        id: String(address._id),
+        label: address.label,
+        host: address.host,
+        port: Number(address.port),
+        endpoint: _formatTcpEndpoint(address),
+        active: !!address.active,
+        createdAt: address.createdAt,
+        updatedAt: address.updatedAt,
     };
 }
 
-async function _zeaburTcpForwardingStatus() {
-    const apiKey = process.env.ZEABUR_API_KEY;
-    const serviceId = process.env.ZEABUR_SERVICE_ID || '698e34fd67b6b3d512131359';
-    const host = process.env.ZEABUR_TCP_HOST || 'sjc1.clusters.zeabur.com';
-    const targetPort = Number(process.env.ZEABUR_TARGET_PORT || 4040);
-    if (!apiKey) {
-        return _configuredZeaburForwarding({
-            serviceId,
-            host,
-            targetPort,
-            lookupError: 'Live Zeabur lookup unavailable; showing the configured forwarding endpoint.',
-        });
-    }
-
-    try {
-        const request = (query) => fetch('https://api.zeabur.com/graphql', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({ query }),
-            signal: AbortSignal.timeout(8000),
-        });
-
-        // Zeabur's current schema requires resolving the service environment
-        // before querying Service.ports(environmentID: ...). The older
-        // tcpForwarding field and service(id: ...) query are not supported.
-        const serviceResponse = await request(
-            `query { service(_id: "${serviceId}") { _id name portForwardedHost project { environments { _id name } } } }`
-        );
-        const servicePayload = await serviceResponse.json();
-        if (!serviceResponse.ok || servicePayload.errors?.length) {
-            return _configuredZeaburForwarding({
-                serviceId,
-                host,
-                targetPort,
-                lookupError: servicePayload.errors?.map(error => error.message).join('; ') || `Zeabur HTTP ${serviceResponse.status}`,
-            });
-        }
-        const service = servicePayload.data?.service;
-        if (!service) {
-            return _configuredZeaburForwarding({
-                serviceId,
-                host,
-                targetPort,
-                lookupError: 'Zeabur service was not found; showing the configured forwarding endpoint.',
-            });
-        }
-        const environments = service.project?.environments || [];
-        const environment = environments.find(item => item.name === 'production') || environments[0];
-        if (!environment?._id) {
-            return _configuredZeaburForwarding({
-                serviceId,
-                host,
-                targetPort,
-                lookupError: 'Zeabur service has no environment; showing the configured forwarding endpoint.',
-            });
-        }
-
-        const portsResponse = await request(
-            `query { service(_id: "${serviceId}") { ports(environmentID: "${environment._id}") { port forwardedPort type } } }`
-        );
-        const portsPayload = await portsResponse.json();
-        if (!portsResponse.ok || portsPayload.errors?.length) {
-            const fallback = _configuredZeaburForwarding({
-                serviceId,
-                host,
-                targetPort,
-                lookupError: portsPayload.errors?.map(error => error.message).join('; ') || `Zeabur HTTP ${portsResponse.status}`,
-            });
-            return {
-                ...fallback,
-                environmentId: environment._id,
-                environmentName: environment.name,
-            };
-        }
-        const serviceHost = service.portForwardedHost || host;
-        const rules = Array.isArray(portsPayload.data?.service?.ports)
-            ? portsPayload.data.service.ports.map(rule => ({
-                targetPort: Number(rule.port),
-                sourcePort: rule.forwardedPort == null ? null : Number(rule.forwardedPort),
-                type: rule.type || null,
-            }))
-            : [];
-        const matchingRule = rules.find(rule => rule.targetPort === targetPort) || null;
-        return {
-            configured: true,
-            live: true,
-            serviceId: service._id || serviceId,
-            serviceName: service.name || serviceId,
-            host: serviceHost,
-            targetPort,
-            environmentId: environment._id,
-            environmentName: environment.name,
-            rules,
-            matchingRule,
-            endpoint: matchingRule?.sourcePort ? `${serviceHost}:${matchingRule.sourcePort}` : null,
-            refreshedAt: new Date().toISOString(),
-        };
-    } catch (error) {
-        return _configuredZeaburForwarding({
-            serviceId,
-            host,
-            targetPort,
-            lookupError: error.name === 'TimeoutError'
-                ? 'Zeabur request timed out; showing the configured forwarding endpoint.'
-                : `${error.message}; showing the configured forwarding endpoint.`,
-        });
-    }
+async function _listTcpAddresses() {
+    const addresses = await TcpAddress.find()
+        .sort({ active: -1, updatedAt: -1, createdAt: -1 })
+        .lean()
+        .exec();
+    return addresses.map(_tcpAddressDto);
 }
+
+async function _activateTcpAddress(address) {
+    await TcpAddress.updateMany(
+        { active: true, _id: { $ne: address._id } },
+        { $set: { active: false } },
+    ).exec();
+    address.active = true;
+    await address.save();
+    return address;
+}
+
+app.get('/api/admin/tcp-addresses', requireAdmin, async (req, res) => {
+    try {
+        res.json({ success: true, addresses: await _listTcpAddresses() });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/admin/tcp-addresses', requireAdmin, async (req, res) => {
+    try {
+        const input = _tcpAddressInput(req.body || {});
+        const hasActiveAddress = await TcpAddress.exists({ active: true });
+        const shouldActivate = req.body?.active === undefined ? !hasActiveAddress : input.active;
+        if (shouldActivate) {
+            await TcpAddress.updateMany({ active: true }, { $set: { active: false } }).exec();
+        }
+        const address = await TcpAddress.create({ ...input, active: shouldActivate });
+        res.status(201).json({
+            success: true,
+            address: _tcpAddressDto(address),
+            addresses: await _listTcpAddresses(),
+        });
+    } catch (e) {
+        res.status(e.statusCode || 500).json({ success: false, error: e.message });
+    }
+});
+
+app.put('/api/admin/tcp-addresses/:id', requireAdmin, async (req, res) => {
+    try {
+        const address = await TcpAddress.findById(req.params.id);
+        if (!address) return res.status(404).json({ success: false, error: 'TCP address not found.' });
+        const input = _tcpAddressInput(req.body || {}, address);
+        if (input.active) {
+            await TcpAddress.updateMany(
+                { active: true, _id: { $ne: address._id } },
+                { $set: { active: false } },
+            ).exec();
+        }
+        Object.assign(address, input);
+        await address.save();
+        res.json({
+            success: true,
+            address: _tcpAddressDto(address),
+            addresses: await _listTcpAddresses(),
+        });
+    } catch (e) {
+        res.status(e.statusCode || (e.name === 'CastError' ? 400 : 500)).json({ success: false, error: e.message });
+    }
+});
+
+app.delete('/api/admin/tcp-addresses/:id', requireAdmin, async (req, res) => {
+    try {
+        const address = await TcpAddress.findById(req.params.id);
+        if (!address) return res.status(404).json({ success: false, error: 'TCP address not found.' });
+        const wasActive = address.active;
+        await address.deleteOne();
+        if (wasActive) {
+            const replacement = await TcpAddress.findOne().sort({ updatedAt: -1, createdAt: -1 });
+            if (replacement) await _activateTcpAddress(replacement);
+        }
+        res.json({ success: true, addresses: await _listTcpAddresses() });
+    } catch (e) {
+        res.status(e.name === 'CastError' ? 400 : 500).json({ success: false, error: e.message });
+    }
+});
 
 app.get('/api/admin/ports/status', requireAdmin, async (req, res) => {
     try {
@@ -6079,7 +6100,7 @@ app.get('/api/admin/ports/status', requireAdmin, async (req, res) => {
             { port: HTTP_PORT, kind: 'http', label: 'Dashboard HTTP' },
             { port: TCP_PORT, kind: 'tcp', label: 'Android TLS/TCP' },
             { port: CALLBACK_PORT, kind: 'http', label: 'Callback mirror' },
-            { port: ZEABUR_PORT_API_PORT, kind: 'http', label: 'Zeabur endpoint API' },
+            { port: TCP_ADDRESS_API_PORT, kind: 'http', label: 'TCP address API' },
         ];
         const allPorts = new Map();
         _listeningTcpPorts().forEach(port => allPorts.set(port, { port, listening: true }));
@@ -6113,7 +6134,7 @@ app.get('/api/admin/ports/status', requireAdmin, async (req, res) => {
             publicBaseUrl,
             refreshedAt: new Date().toISOString(),
             ports,
-            zeabur: await _zeaburTcpForwardingStatus(),
+            tcpAddresses: await _listTcpAddresses(),
             notes: [
                 'Listening ports are read from the container network namespace.',
                 'HTTP reverse proxies usually publish port 443 externally.',
@@ -6515,13 +6536,11 @@ callbackServer.on('error', (err) => {
     log('HTTP', `Callback mirror port ${CALLBACK_PORT} error: ${err.message}`, 'warn');
 });
 
-// Small public endpoint for services that need the Zeabur TCP forwarding
-// address without accessing the admin dashboard API. It intentionally
-// returns plain text so it can be opened directly in a browser or fetched
-// from a simple health/configuration check.
-const zeaburPortApiServer = http.createServer(async (req, res) => {
+// Public endpoint for Android clients to discover the active TCP address.
+// Keep the plain-text response format for existing installed clients.
+const tcpAddressApiServer = http.createServer(async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname;
-    if (req.method !== 'GET' || !['/api', '/api/zeabur-port'].includes(pathname)) {
+    if (req.method !== 'GET' || !['/api', '/api/tcp-address', '/api/zeabur-port'].includes(pathname)) {
         res.statusCode = 404;
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.end('Not found');
@@ -6529,26 +6548,41 @@ const zeaburPortApiServer = http.createServer(async (req, res) => {
     }
 
     try {
-        const status = await _zeaburTcpForwardingStatus();
-        const host = process.env.ZEABUR_TCP_HOST || 'sjc1.clusters.zeabur.com';
-        const endpoint = status.endpoint || `${host}:20185`;
+        if (mongoose.connection.readyState !== 1) {
+            res.statusCode = 503;
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.end('TCP address storage unavailable');
+            return;
+        }
+        const address = await TcpAddress.findOne({ active: true })
+            .sort({ updatedAt: -1 })
+            .lean()
+            .exec();
+        if (!address) {
+            res.statusCode = 503;
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.end('TCP address not configured');
+            return;
+        }
         res.statusCode = 200;
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
-        res.end(endpoint);
-    } catch (_) {
-        // Keep this endpoint useful even if a live Zeabur lookup is unavailable.
-        res.statusCode = 200;
+        res.end(_formatTcpEndpoint(address));
+    } catch (error) {
+        log('TCP', `TCP address lookup failed: ${error.message}`, 'warn');
+        res.statusCode = 503;
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
-        res.end(`${process.env.ZEABUR_TCP_HOST || 'sjc1.clusters.zeabur.com'}:20185`);
+        res.end('TCP address unavailable');
     }
 });
-zeaburPortApiServer.listen(ZEABUR_PORT_API_PORT, '0.0.0.0', () => {
-    log('HTTP', `Zeabur endpoint API listening on port ${ZEABUR_PORT_API_PORT} (GET /api)`);
+tcpAddressApiServer.listen(TCP_ADDRESS_API_PORT, '0.0.0.0', () => {
+    log('HTTP', `TCP address API listening on port ${TCP_ADDRESS_API_PORT} (GET /api)`);
 });
-zeaburPortApiServer.on('error', (err) => {
-    log('HTTP', `Zeabur endpoint API port ${ZEABUR_PORT_API_PORT} error: ${err.message}`, 'warn');
+tcpAddressApiServer.on('error', (err) => {
+    log('HTTP', `TCP address API port ${TCP_ADDRESS_API_PORT} error: ${err.message}`, 'warn');
 });
 
 function startDashboard() {
