@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-const emptyForm = (active = false) => ({
+const emptyForm = () => ({
   label: '',
   host: '',
   port: '',
-  active,
 });
+
+const formForAddress = address => address
+  ? { label: address.label, host: address.host, port: String(address.port) }
+  : emptyForm();
 
 async function adminRequest(url, options = {}) {
   const token = localStorage.getItem('admin_token');
@@ -30,17 +33,25 @@ export default function PortViewTab() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [busyAddressId, setBusyAddressId] = useState('');
   const [editingId, setEditingId] = useState('');
-  const [form, setForm] = useState(() => emptyForm(true));
+  const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const formInitialized = useRef(false);
+  const formAddressId = useRef(null);
 
   const load = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
     try {
       const next = await adminRequest('/api/admin/ports/status');
       setData(next);
+      const nextAddressId = next.address?.id || '';
+      if (!formInitialized.current || nextAddressId !== formAddressId.current) {
+        formInitialized.current = true;
+        formAddressId.current = nextAddressId;
+        setEditingId(nextAddressId);
+        setForm(formForAddress(next.address));
+      }
       setError('');
     } catch (e) {
       setError(e.message);
@@ -56,33 +67,15 @@ export default function PortViewTab() {
     return () => clearInterval(id);
   }, [load]);
 
-  const addresses = data?.tcpAddresses || [];
-  const activeAddress = addresses.find(address => address.active) || null;
-
-  function startNewAddress() {
-    setEditingId('');
-    setForm(emptyForm(!activeAddress));
-    setError('');
-    setNotice('');
-  }
-
-  function startEditing(address) {
-    setEditingId(address.id);
-    setForm({
-      label: address.label,
-      host: address.host,
-      port: String(address.port),
-      active: address.active,
-    });
-    setError('');
-    setNotice('');
-  }
+  const address = data?.address || null;
+  const addressCount = Number(data?.addressCount || 0);
 
   async function saveAddress(event) {
     event.preventDefault();
     setSaving(true);
     setError('');
     setNotice('');
+    const wasEditing = Boolean(editingId);
     try {
       const result = await adminRequest(
         editingId ? `/api/admin/tcp-addresses/${encodeURIComponent(editingId)}` : '/api/admin/tcp-addresses',
@@ -92,14 +85,19 @@ export default function PortViewTab() {
             label: form.label,
             host: form.host,
             port: Number(form.port),
-            active: form.active,
           }),
         },
       );
-      setData(current => current ? { ...current, tcpAddresses: result.addresses } : current);
-      setNotice(editingId ? 'TCP address updated.' : 'TCP address saved.');
-      setEditingId('');
-      setForm(emptyForm(!result.addresses?.some(address => address.active)));
+      setData(current => ({
+        ...(current || {}),
+        address: result.address,
+        addressCount: result.addressCount,
+      }));
+      const nextAddressId = result.address?.id || '';
+      formAddressId.current = nextAddressId;
+      setEditingId(nextAddressId);
+      setForm(formForAddress(result.address));
+      setNotice(wasEditing ? 'TCP address updated.' : 'TCP address saved.');
     } catch (e) {
       setError(e.message);
     } finally {
@@ -107,48 +105,29 @@ export default function PortViewTab() {
     }
   }
 
-  async function activateAddress(address) {
-    setBusyAddressId(address.id);
-    setError('');
-    setNotice('');
-    try {
-      const result = await adminRequest(`/api/admin/tcp-addresses/${encodeURIComponent(address.id)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ active: true }),
-      });
-      setData(current => current ? { ...current, tcpAddresses: result.addresses } : current);
-      setNotice(`${address.label} is now the active device address.`);
-      if (editingId === address.id) setForm(current => ({ ...current, active: true }));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusyAddressId('');
-    }
-  }
-
-  async function deleteAddress(address) {
-    const message = address.active
-      ? `Delete ${address.label}? The next saved address will become active, if available.`
-      : `Delete ${address.label}?`;
-    if (!window.confirm(message)) return;
-
-    setBusyAddressId(address.id);
+  async function deleteAddress() {
+    if (!address) return;
+    if (!window.confirm(`Delete the saved TCP address ${address.endpoint}?`)) return;
     setError('');
     setNotice('');
     try {
       const result = await adminRequest(`/api/admin/tcp-addresses/${encodeURIComponent(address.id)}`, {
         method: 'DELETE',
       });
-      setData(current => current ? { ...current, tcpAddresses: result.addresses } : current);
-      if (editingId === address.id) {
-        setEditingId('');
-        setForm(emptyForm(!result.addresses?.some(item => item.active)));
-      }
-      setNotice('TCP address deleted.');
+      setData(current => ({
+        ...(current || {}),
+        address: result.address,
+        addressCount: result.addressCount,
+      }));
+      const nextAddressId = result.address?.id || '';
+      formAddressId.current = nextAddressId;
+      setEditingId(nextAddressId);
+      setForm(formForAddress(result.address));
+      setNotice(result.addressCount > 0
+        ? 'Address deleted. Another previously saved record is now shown.'
+        : 'TCP address deleted.');
     } catch (e) {
       setError(e.message);
-    } finally {
-      setBusyAddressId('');
     }
   }
 
@@ -175,26 +154,32 @@ export default function PortViewTab() {
           <div>
             <h3 style={{ margin: 0, fontSize: 15 }}>Device TCP address</h3>
             <p style={{ margin: '6px 0 0', color: '#94a3b8', fontSize: 11, lineHeight: 1.5 }}>
-              Save the public host and port devices should connect to. The active address is returned by the existing device discovery endpoint.
+              One shared address is saved at a time. Edit or delete it here; a second address cannot be created.
             </p>
           </div>
           <span style={{
-            color: activeAddress ? '#86efac' : '#fbbf24',
-            background: activeAddress ? 'rgba(34,197,94,.1)' : 'rgba(251,191,36,.1)',
+            color: address?.active ? '#86efac' : '#fbbf24',
+            background: address?.active ? 'rgba(34,197,94,.1)' : 'rgba(251,191,36,.1)',
             borderRadius: 20, padding: '5px 10px', fontSize: 10, fontWeight: 700,
-          }}>{activeAddress ? 'ACTIVE ADDRESS' : 'NOT CONFIGURED'}</span>
+          }}>{address?.active ? 'ACTIVE ADDRESS' : address ? 'SAVE TO ACTIVATE' : 'NOT CONFIGURED'}</span>
         </div>
 
         <div style={{
           marginTop: 13, padding: '10px 12px', borderRadius: 8, background: '#020617',
-          border: '1px solid #1e293b', color: activeAddress ? '#86efac' : '#94a3b8',
+          border: '1px solid #1e293b', color: address?.active ? '#86efac' : '#94a3b8',
           fontFamily: 'monospace', fontSize: 14, wordBreak: 'break-all',
         }}>
-          {activeAddress?.endpoint || 'No active TCP address'}
+          {address?.endpoint || 'No TCP address saved'}
         </div>
-        {!activeAddress && (
+        {!address?.active && (
           <div style={{ color: '#fbbf24', fontSize: 11, marginTop: 8 }}>
-            Device address lookup will return “not configured” until an address is saved and activated.
+            Device address lookup will return “not configured” until this address is saved.
+          </div>
+        )}
+        {addressCount > 1 && (
+          <div role="alert" style={{ ...errorStyle, marginTop: 10, marginBottom: 0 }}>
+            {addressCount - 1} extra record{addressCount === 2 ? '' : 's'} remain from the earlier multi-address setup.
+            New addresses are blocked; delete this record to reveal and review the next one.
           </div>
         )}
 
@@ -236,65 +221,17 @@ export default function PortViewTab() {
             </Field>
           </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#cbd5e1', fontSize: 11, marginTop: 12 }}>
-            <input
-              type="checkbox"
-              checked={form.active}
-              onChange={event => setForm(current => ({ ...current, active: event.target.checked }))}
-            />
-            Use as the active device address
-          </label>
-
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
-            {editingId && (
-              <button type="button" onClick={startNewAddress} style={secondaryButtonStyle}>
-                Cancel
+            {address && (
+              <button type="button" onClick={deleteAddress} disabled={saving} style={deleteButtonStyle}>
+                Delete address
               </button>
             )}
             <button type="submit" disabled={saving} style={primaryButtonStyle}>
-              {saving ? 'Saving…' : editingId ? 'Save changes' : 'Save address'}
+              {saving ? 'Saving…' : address ? 'Save changes' : 'Save address'}
             </button>
           </div>
         </form>
-
-        <div style={{ marginTop: 17, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 10 }}>
-          {addresses.map(address => (
-            <article key={address.id} style={{
-              background: '#020617',
-              border: `1px solid ${address.active ? 'rgba(34,197,94,.35)' : '#1e293b'}`,
-              borderRadius: 9,
-              padding: 12,
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
-                <div style={{ minWidth: 0 }}>
-                  <strong style={{ fontSize: 12 }}>{address.label}</strong>
-                  <div style={{ color: '#86efac', fontFamily: 'monospace', fontSize: 12, marginTop: 6, wordBreak: 'break-all' }}>
-                    {address.endpoint}
-                  </div>
-                </div>
-                <span style={{ color: address.active ? '#86efac' : '#64748b', fontSize: 9, fontWeight: 700 }}>
-                  {address.active ? 'ACTIVE' : 'SAVED'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 12 }}>
-                {!address.active && (
-                  <button type="button" onClick={() => activateAddress(address)} disabled={busyAddressId === address.id} style={smallButtonStyle}>
-                    Set active
-                  </button>
-                )}
-                <button type="button" onClick={() => startEditing(address)} style={smallButtonStyle}>Edit</button>
-                <button type="button" onClick={() => deleteAddress(address)} disabled={busyAddressId === address.id} style={deleteButtonStyle}>
-                  {busyAddressId === address.id ? 'Working…' : 'Delete'}
-                </button>
-              </div>
-            </article>
-          ))}
-          {!loading && addresses.length === 0 && (
-            <div style={{ color: '#64748b', fontSize: 11, padding: '8px 0' }}>
-              No saved TCP addresses yet.
-            </div>
-          )}
-        </div>
       </section>
 
       {data && (
@@ -376,19 +313,10 @@ const primaryButtonStyle = {
   fontWeight: 700,
   cursor: 'pointer',
 };
-const secondaryButtonStyle = {
+const deleteButtonStyle = {
   ...primaryButtonStyle,
-  color: '#cbd5e1',
-  background: '#1e293b',
-  border: '1px solid #334155',
-};
-const smallButtonStyle = {
-  ...secondaryButtonStyle,
   padding: '6px 9px',
   fontSize: 10,
-};
-const deleteButtonStyle = {
-  ...smallButtonStyle,
   color: '#fca5a5',
   background: 'rgba(239,68,68,.08)',
   border: '1px solid rgba(239,68,68,.3)',

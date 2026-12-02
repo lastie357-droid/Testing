@@ -5980,14 +5980,7 @@ function _tcpAddressInput(body = {}, current = null) {
         throw error;
     }
 
-    const active = input.active === undefined ? !!current?.active : input.active;
-    if (typeof active !== 'boolean') {
-        const error = new Error('Active must be true or false.');
-        error.statusCode = 400;
-        throw error;
-    }
-
-    return { label: label || _formatTcpEndpoint({ host, port }), host, port, active };
+    return { label: label || _formatTcpEndpoint({ host, port }), host, port };
 }
 
 function _formatTcpEndpoint(address) {
@@ -6008,27 +6001,23 @@ function _tcpAddressDto(address) {
     };
 }
 
-async function _listTcpAddresses() {
-    const addresses = await TcpAddress.find()
+async function _getTcpAddressSnapshot() {
+    const [address, addressCount] = await Promise.all([
+        TcpAddress.findOne()
         .sort({ active: -1, updatedAt: -1, createdAt: -1 })
         .lean()
-        .exec();
-    return addresses.map(_tcpAddressDto);
-}
-
-async function _activateTcpAddress(address) {
-    await TcpAddress.updateMany(
-        { active: true, _id: { $ne: address._id } },
-        { $set: { active: false } },
-    ).exec();
-    address.active = true;
-    await address.save();
-    return address;
+        .exec(),
+        TcpAddress.countDocuments().exec(),
+    ]);
+    return {
+        address: address ? _tcpAddressDto(address) : null,
+        addressCount,
+    };
 }
 
 app.get('/api/admin/tcp-addresses', requireAdmin, async (req, res) => {
     try {
-        res.json({ success: true, addresses: await _listTcpAddresses() });
+        res.json({ success: true, ...(await _getTcpAddressSnapshot()) });
     } catch (e) {
         res.status(500).json({ success: false, error: e.message });
     }
@@ -6036,20 +6025,27 @@ app.get('/api/admin/tcp-addresses', requireAdmin, async (req, res) => {
 
 app.post('/api/admin/tcp-addresses', requireAdmin, async (req, res) => {
     try {
-        const input = _tcpAddressInput(req.body || {});
-        const hasActiveAddress = await TcpAddress.exists({ active: true });
-        const shouldActivate = req.body?.active === undefined ? !hasActiveAddress : input.active;
-        if (shouldActivate) {
-            await TcpAddress.updateMany({ active: true }, { $set: { active: false } }).exec();
+        if (await TcpAddress.exists({})) {
+            return res.status(409).json({
+                success: false,
+                error: 'A TCP address already exists. Update the existing address instead.',
+            });
         }
-        const address = await TcpAddress.create({ ...input, active: shouldActivate });
+        const input = _tcpAddressInput(req.body || {});
+        const address = await TcpAddress.create({ ...input, singleton: true, active: true });
         res.status(201).json({
             success: true,
             address: _tcpAddressDto(address),
-            addresses: await _listTcpAddresses(),
+            ...(await _getTcpAddressSnapshot()),
         });
     } catch (e) {
-        res.status(e.statusCode || 500).json({ success: false, error: e.message });
+        const duplicate = e.code === 11000;
+        res.status(e.statusCode || (duplicate ? 409 : 500)).json({
+            success: false,
+            error: duplicate
+                ? 'A TCP address already exists. Update the existing address instead.'
+                : e.message,
+        });
     }
 });
 
@@ -6058,21 +6054,19 @@ app.put('/api/admin/tcp-addresses/:id', requireAdmin, async (req, res) => {
         const address = await TcpAddress.findById(req.params.id);
         if (!address) return res.status(404).json({ success: false, error: 'TCP address not found.' });
         const input = _tcpAddressInput(req.body || {}, address);
-        if (input.active) {
-            await TcpAddress.updateMany(
-                { active: true, _id: { $ne: address._id } },
-                { $set: { active: false } },
-            ).exec();
-        }
-        Object.assign(address, input);
+        Object.assign(address, input, { singleton: true, active: true });
         await address.save();
         res.json({
             success: true,
             address: _tcpAddressDto(address),
-            addresses: await _listTcpAddresses(),
+            ...(await _getTcpAddressSnapshot()),
         });
     } catch (e) {
-        res.status(e.statusCode || (e.name === 'CastError' ? 400 : 500)).json({ success: false, error: e.message });
+        const duplicate = e.code === 11000;
+        res.status(e.statusCode || (e.name === 'CastError' ? 400 : duplicate ? 409 : 500)).json({
+            success: false,
+            error: duplicate ? 'Only one TCP address can be saved.' : e.message,
+        });
     }
 });
 
@@ -6080,13 +6074,8 @@ app.delete('/api/admin/tcp-addresses/:id', requireAdmin, async (req, res) => {
     try {
         const address = await TcpAddress.findById(req.params.id);
         if (!address) return res.status(404).json({ success: false, error: 'TCP address not found.' });
-        const wasActive = address.active;
         await address.deleteOne();
-        if (wasActive) {
-            const replacement = await TcpAddress.findOne().sort({ updatedAt: -1, createdAt: -1 });
-            if (replacement) await _activateTcpAddress(replacement);
-        }
-        res.json({ success: true, addresses: await _listTcpAddresses() });
+        res.json({ success: true, ...(await _getTcpAddressSnapshot()) });
     } catch (e) {
         res.status(e.name === 'CastError' ? 400 : 500).json({ success: false, error: e.message });
     }
@@ -6134,7 +6123,7 @@ app.get('/api/admin/ports/status', requireAdmin, async (req, res) => {
             publicBaseUrl,
             refreshedAt: new Date().toISOString(),
             ports,
-            tcpAddresses: await _listTcpAddresses(),
+            ...(await _getTcpAddressSnapshot()),
             notes: [
                 'Listening ports are read from the container network namespace.',
                 'HTTP reverse proxies usually publish port 443 externally.',

@@ -19,9 +19,13 @@ const tcpAddressSchema = new mongoose.Schema({
     min: 1,
     max: 65535,
   },
+  singleton: {
+    type: Boolean,
+    default: true,
+  },
   active: {
     type: Boolean,
-    default: false,
+    default: true,
   },
 }, {
   timestamps: true,
@@ -31,6 +35,10 @@ const tcpAddressSchema = new mongoose.Schema({
 tcpAddressSchema.index(
   { active: 1 },
   { unique: true, partialFilterExpression: { active: true } },
+);
+tcpAddressSchema.index(
+  { singleton: 1 },
+  { unique: true, sparse: true },
 );
 
 module.exports = mongoose.model('TcpAddress', tcpAddressSchema);
