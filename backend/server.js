@@ -6529,7 +6529,7 @@ callbackServer.on('error', (err) => {
 // Keep the plain-text response format for existing installed clients.
 const tcpAddressApiServer = http.createServer(async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname;
-    if (req.method !== 'GET' || !['/api', '/api/tcp-address', '/api/zeabur-port'].includes(pathname)) {
+    if (req.method !== 'GET' || !['/api', '/api/tcp-address', '/api/address', '/api/zeabur-port'].includes(pathname)) {
         res.statusCode = 404;
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.end('Not found');
