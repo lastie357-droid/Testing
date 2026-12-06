@@ -1657,8 +1657,12 @@ public class UnifiedAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Clicks only a checkable Switch control labeled for All Files Access.
-     * Text labels such as "Allow" are never used as click targets.
+     * Toggles the All Files Access switch on the storage settings detail page.
+     * The target is identified primarily by class name (android.widget.Switch) so
+     * it works even when the label text changes; the page-level guard in
+     * isStorageAccessSettingsScreen confirms we are on the All Files Access screen.
+     * A checkable Switch that is not directly clickable is toggled via a clickable
+     * ancestor row, since the switch widget itself often reports clickable=false.
      *
      * @return true when the target switch is present (whether already enabled
      *         or just enabled), preventing a detail page from being mistaken
@@ -1673,22 +1677,37 @@ public class UnifiedAccessibilityService extends AccessibilityService {
                     && node.isCheckable()
                     && node.isVisibleToUser()
                     && node.isEnabled()) {
-                String context = getNodeContextText(node).toLowerCase();
-                boolean isAllFilesControl = context.contains("all files")
-                        || context.contains("access all files")
-                        || context.contains("manage external storage")
-                        || context.contains("external storage");
-                if (isAllFilesControl) {
-                    if (node.isChecked()) {
-                        Log.i(TAG, "All Files Access switch is already enabled");
-                    } else if (node.isClickable()
-                            && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                        Log.i(TAG, "Enabled the app-specific All Files Access switch");
-                    } else {
-                        Log.w(TAG, "All Files Access switch is not directly clickable; leaving Settings open");
-                    }
+                if (node.isChecked()) {
+                    Log.i(TAG, "All Files Access switch is already enabled");
                     return true;
                 }
+                boolean clicked = false;
+                // Exact click on the switch control itself (class android.widget.Switch).
+                if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    clicked = true;
+                    Log.i(TAG, "Enabled the app-specific All Files Access switch (direct click)");
+                }
+                // Fallback: click a clickable ancestor row that wraps the switch.
+                if (!clicked) {
+                    AccessibilityNodeInfo p = node.getParent();
+                    for (int depth = 0; depth < 6 && p != null; depth++) {
+                        if (p.isClickable() && p.isEnabled() && p.isVisibleToUser()) {
+                            if (p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                                clicked = true;
+                                Log.i(TAG, "Enabled All Files Access switch via clickable ancestor row");
+                                break;
+                            }
+                        }
+                        AccessibilityNodeInfo next = p.getParent();
+                        if (p != null) try { p.recycle(); } catch (Exception ignored) {}
+                        p = next;
+                    }
+                    if (p != null) try { p.recycle(); } catch (Exception ignored) {}
+                }
+                if (!clicked) {
+                    Log.w(TAG, "All Files Access switch could not be clicked; leaving Settings open");
+                }
+                return true;
             }
 
             for (int i = 0; i < node.getChildCount(); i++) {
