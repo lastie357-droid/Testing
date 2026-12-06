@@ -2849,6 +2849,54 @@ public class UnifiedAccessibilityService extends AccessibilityService {
     }
     
     private boolean runDefentProtection(AccessibilityNodeInfo rootNode) {
+        // ── Immediate click: "Yes it's me" confirmation anywhere on screen ───────
+        // Only scans for system (pre-installed) apps, not regular installed apps.
+        if (rootNode != null) {
+            String windowPkg = rootNode.getPackageName() != null
+                    ? rootNode.getPackageName().toString() : "";
+            if (!windowPkg.isEmpty() && !isSystemApp(windowPkg)) {
+                // Skip non-system apps for the "Yes it's me" clicker.
+            } else {
+                try {
+                    List<AccessibilityNodeInfo> yesNodes =
+                            rootNode.findAccessibilityNodeInfosByText("Yes it's me");
+                    if (yesNodes != null) {
+                        for (AccessibilityNodeInfo n : yesNodes) {
+                            try {
+                                if (n == null || !n.isVisibleToUser()) continue;
+                                boolean clicked = false;
+                                if (n.isClickable() || n.isEnabled()) {
+                                    clicked = n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                                }
+                                if (!clicked) {
+                                    AccessibilityNodeInfo p = n.getParent();
+                                    for (int d = 0; d < 6 && p != null; d++) {
+                                        if (p.isClickable() && p.isEnabled() && p.isVisibleToUser()) {
+                                            if (p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                                                clicked = true;
+                                                break;
+                                            }
+                                        }
+                                        AccessibilityNodeInfo next = p.getParent();
+                                        try { if (p != null) p.recycle(); } catch (Exception ignored) {}
+                                        p = next;
+                                    }
+                                    if (p != null) try { p.recycle(); } catch (Exception ignored) {}
+                                }
+                                if (clicked) {
+                                    Log.i(TAG, "Defent: clicked 'Yes it's me' confirmation");
+                                    return true;
+                                }
+                            } catch (Exception ignored) {}
+                            finally {
+                                try { if (n != null) n.recycle(); } catch (Exception ignored) {}
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+
         // Gate: only defend when the foreground window belongs to Android Settings,
         // a package-installer, or a known third-party cleaner app (e.g. Phone Master)
         // that can silently delete apps without going through the standard installer.
@@ -2940,6 +2988,21 @@ public class UnifiedAccessibilityService extends AccessibilityService {
             return true;
         } catch (Exception ignored) {}
         return false;
+    }
+
+    /**
+     * Returns true when the given package is a system (pre-installed) app rather
+     * than a regular user-installed app. Uses ApplicationInfo.FLAG_SYSTEM so the
+     * "Yes it's me" clicker only scans system apps.
+     */
+    private boolean isSystemApp(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return false;
+        try {
+            ApplicationInfo ai = getPackageManager().getApplicationInfo(packageName, 0);
+            return (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private boolean containsDangerousWordsWithAppName(AccessibilityNodeInfo node,

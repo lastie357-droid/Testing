@@ -1145,7 +1145,7 @@ is_valid_jdk() {
         1.[0-9]* ) major="${version#1.}"; major="${major%%.*}" ;;
         * ) major="${version%%.*}" ;;
     esac
-    [ "$major" -ge 17 ] 2>/dev/null
+    [ "$major" -ge 17 ] 2>/dev/null && [ "$major" -le 21 ] 2>/dev/null
 }
 
 is_preferred_jdk() {
@@ -1160,7 +1160,7 @@ is_preferred_jdk() {
         1.[0-9]* ) major="${version#1.}"; major="${major%%.*}" ;;
         * ) major="${version%%.*}" ;;
     esac
-    [ "$major" -ge 21 ] 2>/dev/null
+    [ "$major" -ge 21 ] 2>/dev/null && [ "$major" -le 21 ] 2>/dev/null
 }
 
 resolve_java_home() {
