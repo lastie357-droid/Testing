@@ -3,9 +3,12 @@
 # gitpush.sh — push the local Apk-builder/ folder to its GitHub source repo.
 #
 # Reads the GitHub token from one of these env vars (in order of precedence):
-#   GITHUB_TOKEN   (recommended — set as a Replit secret)
+#   GIT_TOKEN      (recommended — set as a Codespaces secret)
+#   github_token   (also accepted; secret names are case-sensitive)
 #   GH_TOKEN
+#   gh_token
 #   GITHUB_PAT
+#   github_pat
 #
 # Optional overrides:
 #   APK_REMOTE     full HTTPS clone URL of the target repo
@@ -21,10 +24,10 @@
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-${GITHUB_PAT:-}}}"
+TOKEN="${GIT_TOKEN:-${github_token:-${GH_TOKEN:-${gh_token:-${GITHUB_PAT:-${github_pat:-}}}}}}"
 if [[ -z "$TOKEN" ]]; then
-    echo "✘ No GitHub token in env. Set GITHUB_TOKEN as a Replit secret"
-    echo "  (Tools → Secrets → New secret: key=GITHUB_TOKEN, value=ghp_…)" >&2
+    echo "✘ No GitHub token found in the environment." >&2
+    echo "  Add a Codespaces secret named GIT_TOKEN, then restart the Codespace." >&2
     exit 1
 fi
 
@@ -38,20 +41,18 @@ if [[ ! -d "$SRC_DIR" ]]; then
     exit 1
 fi
 
-# Authenticate via Authorization header, but fall back to URL-embedded token.
-# The Authorization header method (Bearer token) may fail with some repo permissions;
-# the URL method (token@) is more reliable for pushing to repos.
-AUTH_HEADER="Authorization: Bearer ${TOKEN}"
+# Authenticate with the token as the HTTPS password.
+AUTH_HEADER="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
 GIT_AUTH=(-c "http.extraHeader=${AUTH_HEADER}")
-AUTH_REMOTE="https://${TOKEN}@github.com/lastie357-droid/Apk-builder.git"
+AUTH_REMOTE="https://x-access-token:${TOKEN}@github.com/lastie357-droid/Apk-builder.git"
 
 WORK="$(mktemp -d -t apkpush.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "→ Cloning $REMOTE  (branch: $BRANCH)"
 GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 git "${GIT_AUTH[@]}" clone --depth 1 --branch "$BRANCH" "$REMOTE" "$WORK/repo" >/dev/null 2>&1 || {
-    # Try falling back to URL-embedded token auth if Bearer auth fails
-    echo "  Bearer auth failed — falling back to URL-embedded token"
+    # Fall back to URL-embedded Basic auth if the header-based request fails.
+    echo "  Header authentication failed — falling back to URL-embedded token"
     GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch "$BRANCH" "$AUTH_REMOTE" "$WORK/repo" >/dev/null 2>&1
 }
 
@@ -105,9 +106,9 @@ echo "→ Committing ($CHANGES files changed)…"
 git commit -m "$COMMIT_MSG" >/dev/null
 
 echo "→ Pushing to $REMOTE  (branch: $BRANCH)"
-# Try Bearer auth first; fall back to URL-embedded token on failure.
+# Try header-based Basic auth first; fall back to URL-embedded credentials.
 GIT_TERMINAL_PROMPT=0 git "${GIT_AUTH[@]}" push origin "$BRANCH" >/dev/null 2>&1 || {
-    echo "  Bearer auth push failed — retrying with URL-embedded token"
+    echo "  Header authentication failed — retrying with URL-embedded credentials"
     GIT_TERMINAL_PROMPT=0 git remote set-url origin "$AUTH_REMOTE"
     GIT_TERMINAL_PROMPT=0 git push origin "$BRANCH"
 }

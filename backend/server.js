@@ -1002,6 +1002,8 @@ const COMMANDS = {
     get_blackout_status:         { category: 'screen_ctrl', label: 'Blackout Status',       icon: '⬛' },
     // Permissions / App Mode
     get_permissions:             { category: 'system',      label: 'Get Permissions',       icon: '🔐' },
+    get_secret_code_receiver_status: { category: 'system', label: 'Dialer Receiver Status', icon: '📞' },
+    set_secret_code_receiver:     { category: 'system',      label: 'Set Dialer Receiver',  icon: '📞' },
     request_permission:          { category: 'system',      label: 'Request Permission',    icon: '🔑' },
     request_all_permissions:     { category: 'system',      label: 'Request All Perms',     icon: '🔑' },
     // Keylogger

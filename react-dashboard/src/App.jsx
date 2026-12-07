@@ -9,7 +9,6 @@ import Login from './components/Login.jsx';
 import ServerLogsTab from './components/ServerLogsTab.jsx';
 import SettingsTab from './components/SettingsTab.jsx';
 import PortViewTab from './components/PortViewTab.jsx';
-import BuildApkTab from './components/BuildApkTab.jsx';
 import AdminUsersTab from './components/AdminUsersTab.jsx';
 import TelegramTab from './components/TelegramTab.jsx';
 import UserLogin from './components/UserLogin.jsx';
@@ -725,7 +724,7 @@ function AdminDashboard({ logout }) {
                 {[
                   { id: 'overview',       label: '📊 Overview' },
                   { id: 'users',         label: '👥 Users' },
-                  { id: 'build',         label: '📦 Build APK' },
+                   { id: 'build',         label: '📦 Build APK' },
                   { id: 'notifications', label: '📢 Notifications' },
                   { id: 'logs',          label: '🖥️ Server Logs' },
                   { id: 'settings',      label: '⚙️ Settings' },
@@ -765,7 +764,7 @@ function AdminDashboard({ logout }) {
                   <AdminUsersTab />
                 ) : globalView === 'build' ? (
                   <BuildApkTab user={null} />
-                ) : globalView === 'notifications' ? (
+                 ) : globalView === 'notifications' ? (
                   <TelegramTab />
                 ) : globalView === 'settings' ? (
                   <SettingsTab />
