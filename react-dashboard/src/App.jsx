@@ -4,6 +4,7 @@ import { useBatchedDeviceEvents } from './hooks/useBatchedDeviceEvents.js';
 import Sidebar from './components/Sidebar.jsx';
 import DeviceControl from './components/DeviceControl.jsx';
 import Overview from './components/Overview.jsx';
+import BuildApkTab from './components/BuildApkTab.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import Login from './components/Login.jsx';
 import ServerLogsTab from './components/ServerLogsTab.jsx';
