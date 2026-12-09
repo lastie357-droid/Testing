@@ -752,7 +752,7 @@ function AdminDashboard({ logout }) {
                     devices={devices}
                     devicesLoaded={deviceListLoaded}
                     activityLog={activityLog}
-                    onSelectDevice={setSelectedDevice}
+                    onSelectDevice={updateSelectedDevice}
                     onBlockDevice={device => handleDeviceAction(device, 'block')}
                     onDeleteDevice={device => handleDeviceAction(device, 'delete')}
                     deviceActionBusy={deviceActionBusy}

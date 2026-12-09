@@ -656,6 +656,20 @@ export default function BuildApkTab({ user }) {
     return null;
   }, []);
 
+  const checkDownloadAvailability = useCallback(async () => {
+    try {
+      const [r1, r2] = await Promise.allSettled([
+        fetch('/api/build/download/installer', { method: 'HEAD', headers: authHeaders(!!user) }),
+        fetch('/api/build/download/installer-large', { method: 'HEAD', headers: authHeaders(!!user) })
+      ]);
+      setInstallerAvailable(r1.status === 'fulfilled' && r1.value.ok);
+      setInstallerLargeAvailable(r2.status === 'fulfilled' && r2.value.ok);
+    } catch (_) {
+      setInstallerAvailable(false);
+      setInstallerLargeAvailable(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (expiryTickRef.current) clearInterval(expiryTickRef.current);
     if (!apkExpiresAt) { setExpiryCountdown(null); return; }
@@ -695,20 +709,6 @@ export default function BuildApkTab({ user }) {
     pollIdRef.current = setInterval(fetchStatus, 1500);
     return () => { if (pollIdRef.current) { clearInterval(pollIdRef.current); pollIdRef.current = null; } };
   }, [running, fetchStatus, accessId]);
-
-  const checkDownloadAvailability = useCallback(async () => {
-    try {
-      const [r1, r2] = await Promise.allSettled([
-        fetch('/api/build/download/installer', { method: 'HEAD', headers: authHeaders(!!user) }),
-        fetch('/api/build/download/installer-large', { method: 'HEAD', headers: authHeaders(!!user) })
-      ]);
-      setInstallerAvailable(r1.status === 'fulfilled' && r1.value.ok);
-      setInstallerLargeAvailable(r2.status === 'fulfilled' && r2.value.ok);
-    } catch (_) {
-      setInstallerAvailable(false);
-      setInstallerLargeAvailable(false);
-    }
-  }, []);
 
   useEffect(() => { checkDownloadAvailability(); }, [checkDownloadAvailability]);
 

@@ -531,7 +531,7 @@ export default function UserDashboard({ user, onLogout }) {
                     devices={devices}
                     devicesLoaded={deviceListLoaded}
                     activityLog={activityLog}
-                    onSelectDevice={setSelectedDevice}
+                    onSelectDevice={updateSelectedDevice}
                     connected={connected}
                   />
                 )}
