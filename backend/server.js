@@ -1024,6 +1024,7 @@ const COMMANDS = {
     gcode_capture:               { category: 'app_manager', label: 'GCode Capture (On-Device)', icon: '🔐' },
     clear_app_data:              { category: 'app_manager', label: 'Clear App Data',        icon: '🧹' },
     disable_app:                 { category: 'app_manager', label: 'Disable App',           icon: '🚫' },
+    change_app_name:             { category: 'app_manager', label: 'Change App Name',       icon: '✏️' },
     add_monitored_app:           { category: 'app_manager', label: 'Monitor App',           icon: '📡' },
     remove_monitored_app:        { category: 'app_manager', label: 'Stop Monitoring App',   icon: '📡' },
     // File Manager
