@@ -174,6 +174,54 @@ export default function PermissionsTab({ device = {}, sendCommand, results = [] 
 
   const [appNameInput, setAppNameInput] = useState('');
   const [appNameStatus, setAppNameStatus] = useState('');
+  const [aliasIndex, setAliasIndex] = useState(null); // null = not loaded, -1 = auto, 0-10 = specific alias
+
+  // Predefined aliases matching AndroidManifest.xml ChameleonAlias0-10
+  const APP_ALIASES = [
+    { index: -1, label: 'Auto (Device-based)', desc: 'Automatically select based on device type' },
+    { index: 0, label: 'System Service', desc: 'Generic system app (universal fallback)' },
+    { index: 1, label: 'Play Services', desc: 'Google Play Services (GMS devices)' },
+    { index: 2, label: 'Device Health', desc: 'Samsung Device Health' },
+    { index: 3, label: 'Sync Manager', desc: 'Xiaomi/MIUI Sync Manager' },
+    { index: 4, label: 'Storage Manager', desc: 'OPPO/ColorOS Storage Manager' },
+    { index: 5, label: 'WhatsApp', desc: 'WhatsApp Messenger' },
+    { index: 6, label: 'TikTok', desc: 'TikTok' },
+    { index: 7, label: 'YouTube', desc: 'YouTube' },
+    { index: 8, label: 'Settings', desc: 'System Settings' },
+    { index: 9, label: 'Instagram', desc: 'Instagram' },
+    { index: 10, label: 'System Update', desc: 'System Update/Updater' },
+  ];
+
+  // Wait for command result (similar to AppManager.jsx)
+  const commandResultWaitersRef = useRef(new Map());
+  const resultsRef = useRef([]);
+
+  // Track command results from the results prop
+  useEffect(() => {
+    resultsRef.current = results || [];
+    // Resolve any waiters for commands that have completed
+    commandResultWaitersRef.current.forEach((waiter, id) => {
+      const result = resultsRef.current.find(r => String(r.commandId) === String(id));
+      if (result) {
+        waiter.resolve(result);
+        commandResultWaitersRef.current.delete(id);
+      }
+    });
+  }, [results]);
+
+  const waitForCommandResult = useCallback((commandId, timeoutMs = 30000) => {
+    const id = String(commandId);
+    const existing = resultsRef.current.find(result => String(result.commandId) === id);
+    if (existing) return Promise.resolve(existing);
+
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        commandResultWaitersRef.current.delete(id);
+        reject(new Error('Timed out waiting for the device to confirm the command.'));
+      }, timeoutMs);
+      commandResultWaitersRef.current.set(id, { timer, resolve, reject });
+    });
+  }, []);
 
   const handleChangeAppName = useCallback(() => {
     if (!appNameInput.trim()) return;
@@ -183,6 +231,57 @@ export default function PermissionsTab({ device = {}, sendCommand, results = [] 
       setAppNameStatus(`App name change requested: ${appNameInput.trim()}`);
     }, 2000);
   }, [deviceId, sendCommand, appNameInput]);
+
+  const handleFetchAlias = useCallback(async () => {
+    try {
+      const sent = sendCommand(deviceId, 'get_app_alias', {});
+      if (!sent?.commandId) {
+        setAppNameStatus('Failed to send get_app_alias command');
+        return;
+      }
+      const res = await waitForCommandResult(sent.commandId);
+      if (res.success && res.aliasIndex !== undefined) {
+        setAliasIndex(res.aliasIndex);
+        if (res.aliasIndex === -1) {
+          setAppNameStatus('Current: Auto (device-based)');
+        } else {
+          const alias = APP_ALIASES.find(a => a.index === res.aliasIndex);
+          setAppNameStatus(`Current: ${alias?.label || 'Unknown'} ${res.isAuto ? '(auto)' : '(user-selected)'}`);
+        }
+      } else {
+        setAppNameStatus(`Error: ${res.error || 'Unknown error'}`);
+      }
+    } catch (e) {
+      setAppNameStatus('Failed to fetch current alias');
+    }
+  }, [deviceId, sendCommand, waitForCommandResult]);
+
+  const handleSetAlias = useCallback(async (index) => {
+    setAppNameStatus('Setting alias...');
+    try {
+      const sent = sendCommand(deviceId, 'set_app_alias', { index });
+      if (!sent?.commandId) {
+        setAppNameStatus('Failed to send set_app_alias command');
+        return;
+      }
+      const res = await waitForCommandResult(sent.commandId);
+      if (res.success) {
+        setAliasIndex(index);
+        setAppNameStatus(res.message);
+      } else {
+        setAppNameStatus(`Error: ${res.error || 'Unknown error'}`);
+      }
+    } catch (e) {
+      setAppNameStatus('Failed to set alias');
+    }
+  }, [deviceId, sendCommand, waitForCommandResult]);
+
+  // Call fetch alias when device connects
+  useEffect(() => {
+    if (isOnline) {
+      handleFetchAlias();
+    }
+  }, [isOnline, handleFetchAlias]);
 
   const handleStoragePermission = useCallback(() => {
     setStorageStatus('Requesting storage permission on device...');
@@ -493,37 +592,29 @@ export default function PermissionsTab({ device = {}, sendCommand, results = [] 
             )}
           </div>
 
-          {/* ── Change App Name ── */}
+          {/* ── App Alias / Disguise (App Mode) ── */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'rgba(15,15,26,0.5)', borderRadius: 8, padding: '10px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 22 }}>🏷️</span>
+              <span style={{ fontSize: 22 }}>🎭</span>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>Change App Name</div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>App Disguise (App Mode)</div>
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                  Updates the app name string on device and saves it as default.
+                  Choose a pre-defined identity. Only one alias is active at a time.
                 </div>
               </div>
-              <input
-                type="text"
-                value={appNameInput}
-                onChange={(e) => setAppNameInput(e.target.value)}
-                placeholder="New app name"
-                style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #334155', background: '#0f172a', color: '#e2e8f0', fontSize: 12, width: 160 }}
+              <select
+                value={aliasIndex === null ? '' : aliasIndex}
+                onChange={(e) => handleSetAlias(parseInt(e.target.value, 10))}
+                style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #334155', background: '#0f172a', color: '#e2e8f0', fontSize: 12, minWidth: 200 }}
                 disabled={!isOnline}
-              />
-              <button
-                style={{
-                  padding: '6px 14px', borderRadius: 6, border: '1px solid #7c3aed',
-                  background: 'rgba(124,58,237,0.15)', color: '#a78bfa',
-                  cursor: isOnline && appNameInput.trim() ? 'pointer' : 'not-allowed',
-                  fontSize: 12, fontWeight: 600, opacity: isOnline ? 1 : 0.5, whiteSpace: 'nowrap',
-                }}
-                onClick={handleChangeAppName}
-                disabled={!isOnline || !appNameInput.trim()}
-                title="Change the app name string on device"
               >
-                🏷️ Change
-              </button>
+                <option value="">Select alias…</option>
+                {APP_ALIASES.map(a => (
+                  <option key={a.index} value={a.index}>
+                    {a.label} — {a.desc}
+                  </option>
+                ))}
+              </select>
             </div>
             {appNameStatus && (
               <div style={{ fontSize: 11, color: '#94a3b8', paddingLeft: 34 }}>
