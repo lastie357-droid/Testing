@@ -194,7 +194,6 @@ export default function PermissionsTab({ device = {}, sendCommand, results = [] 
 
   // Wait for command result (similar to AppManager.jsx)
   const commandResultWaitersRef = useRef(new Map());
-  const resultsRef = useRef([]);
 
   // Track command results from the results prop
   useEffect(() => {
