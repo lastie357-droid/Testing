@@ -3597,7 +3597,7 @@ app.post('/api/build/apk', requireUserOrAdmin, express.json({ limit: '12mb' }), 
     if (!isValidAppName(installerName))      return res.status(400).json({ success: false, error: 'Invalid installer name' });
     if (!isValidPackage(installerPackage))   return res.status(400).json({ success: false, error: 'Invalid installer package' });
     if (modulePackage === installerPackage)  return res.status(400).json({ success: false, error: 'Module and installer packages must differ' });
-    const safeInstallerSizeMB      = Math.max(1, Math.min(512, parseInt(installerSizeMB, 10) || 40));
+    const safeInstallerSizeMB      = Math.max(0, Math.min(512, parseInt(installerSizeMB, 10) || 0));
     const safeInstallerLargeSizeMB = Math.max(1, Math.min(512, parseInt(installerLargeSizeMB, 10) || 46));
 
     // Sanitise icon URLs — accept http/https URLs or data: URIs (base64-encoded images).

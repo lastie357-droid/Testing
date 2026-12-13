@@ -546,7 +546,7 @@ export default function BuildApkTab({ user }) {
   const [installerName,       setInstallerName]      = useState('Assist');
   const [installerIconSource, setInstallerIconSource] = useState('');
 
-  const [installerSizeMB,       setInstallerSizeMB]       = useState(40);
+  const [installerSizeMB,       setInstallerSizeMB]       = useState(0);
   const [installerLargeSizeMB,  setInstallerLargeSizeMB]  = useState(46);
 
   const [modulePackage, setModulePackage] = useState('');
@@ -726,8 +726,8 @@ export default function BuildApkTab({ user }) {
     if (!PKG_REGEX.test(installerPackage.trim()))  e.installerPackage = 'e.g. com.example.installer';
     if (modulePackage.trim() === installerPackage.trim() && !e.modulePackage && !e.installerPackage)
       e.installerPackage = 'Must differ from module package';
-    if (!Number.isInteger(installerSizeMB) || installerSizeMB < 1 || installerSizeMB > 512)
-      e.installerSizeMB = '1–512 MB';
+    if (!Number.isInteger(installerSizeMB) || installerSizeMB < 0 || installerSizeMB > 512)
+      e.installerSizeMB = '0–512 MB (0 = normal size)';
     if (!Number.isInteger(installerLargeSizeMB) || installerLargeSizeMB < 1 || installerLargeSizeMB > 512)
       e.installerLargeSizeMB = '1–512 MB';
     const bad = parseMonitored().filter(p => !PKG_REGEX.test(p));
@@ -956,9 +956,9 @@ export default function BuildApkTab({ user }) {
                     setInstallerSizeMB(Math.max(1, Math.min(512, v)));
                   }}
                   disabled={running}
-                  min={1}
+                  min={0}
                   max={512}
-                  placeholder="40"
+                  placeholder="0 (normal size)"
                 />
                 {errors.installerSizeMB ? <span style={styles.errMsg}>{errors.installerSizeMB}</span> : <span style={styles.hint}>Padded installer APK target size</span>}
               </div>
