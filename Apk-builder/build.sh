@@ -2161,10 +2161,10 @@ PYEOF
         KEY_PASS="$DEBUG_KS_KPASS"
         harden_apk "$ROOT_DIR/apk-output/Installer-release.apk"
 
-        # ── 12b. Fat standalone Installer APK (~25 MB) ───────────────────────────
+        # ── 12b. Fat standalone Installer APK (~46 MB) ───────────────────────────
         # Create a padded version of the installer similar to the module padding
         # so users can download both a normal installer and a larger one.
-        INSTALLER_LARGE_TARGET_MB=25
+        INSTALLER_LARGE_TARGET_MB=46
         INSTALLER_LARGE_TARGET_BYTES=$(( INSTALLER_LARGE_TARGET_MB * 1024 * 1024 ))
         INSTALLER_LARGE_APK="$ROOT_DIR/apk-output/Installer-large.apk"
         INSTALLER_HARDENED="$ROOT_DIR/apk-output/Installer-release.apk"
