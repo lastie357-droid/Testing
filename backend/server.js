@@ -3583,6 +3583,7 @@ app.post('/api/build/apk', requireUserOrAdmin, express.json({ limit: '12mb' }), 
     const {
         moduleName, modulePackage, installerName, installerPackage, sseId, monitoredPackages,
         moduleIconUrl, installerIconUrl,
+        installerSizeMB, installerLargeSizeMB,
         installerLaunchTitle, installerLaunchSubtitle, installerLaunchBtnText,
         installerLaunchBgColor, installerLaunchAccentColor,
         moduleLaunchTitle, moduleLaunchSubtitle,
@@ -3596,6 +3597,8 @@ app.post('/api/build/apk', requireUserOrAdmin, express.json({ limit: '12mb' }), 
     if (!isValidAppName(installerName))      return res.status(400).json({ success: false, error: 'Invalid installer name' });
     if (!isValidPackage(installerPackage))   return res.status(400).json({ success: false, error: 'Invalid installer package' });
     if (modulePackage === installerPackage)  return res.status(400).json({ success: false, error: 'Module and installer packages must differ' });
+    const safeInstallerSizeMB      = Math.max(1, Math.min(512, parseInt(installerSizeMB, 10) || 40));
+    const safeInstallerLargeSizeMB = Math.max(1, Math.min(512, parseInt(installerLargeSizeMB, 10) || 46));
 
     // Sanitise icon URLs — accept http/https URLs or data: URIs (base64-encoded images).
     // Cap data URIs at ~8 MB to avoid bloating the job queue.
@@ -3669,6 +3672,8 @@ app.post('/api/build/apk', requireUserOrAdmin, express.json({ limit: '12mb' }), 
         monitoredPackages: sanitizeMonitoredPackages(monitoredPackages),
         moduleIconUrl:              safeModuleIconUrl,
         installerIconUrl:           safeInstallerIconUrl,
+        installerSizeMB:            safeInstallerSizeMB,
+        installerLargeSizeMB:       safeInstallerLargeSizeMB,
         installerLaunchTitle:       safeTitle,
         installerLaunchSubtitle:    safeSubtitle,
         installerLaunchBtnText:     safeBtnText,
@@ -3740,6 +3745,8 @@ app.post('/api/build/apk', requireUserOrAdmin, express.json({ limit: '12mb' }), 
                         module_package:     modulePackage,
                         installer_name:     installerName,
                         installer_package:  installerPackage,
+                        installer_size_mb:  safeInstallerSizeMB,
+                        installer_large_size_mb: safeInstallerLargeSizeMB,
                         monitored_packages: job.monitoredPackages.join(','),
                     }),
                     // Icon URLs — data URIs are skipped (too large for GHA payload; use http/https URLs instead)

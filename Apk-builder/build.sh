@@ -1631,10 +1631,13 @@ else
 fi
 
 # ── Reusable hardening function ──────────────────────────────────────────────
-# Usage: harden_apk <path/to.apk>
-# Applies the full anti-decompile/anti-baksmali pipeline to an APK file.
+# Usage: harden_apk <path/to.apk> [skip_obfuscation]
+# Applies the anti-decompile/anti-baksmali pipeline to an APK file.
+# When skip_obfuscation=true (installer APK), skips AXML tampering and decoy
+# planting so AndroidManifest.xml stays readable; keeps zipalign + signing.
 harden_apk() {
     RELEASE_APK="$1"
+    SKIP_OBFUSCATION="$2"
     [ -f "$RELEASE_APK" ] || { echo "  Skipping hardening — $RELEASE_APK missing."; return; }
 
 # ── 11. Anti-decompile / anti-baksmali hardening (release APK only) ──────────
@@ -1704,6 +1707,9 @@ PYEOF
     #          flags/types strictly.
     #     (c2) Plant decoy entries (fake dex, .bak files, corrupted res/ XML).
     #     Both done in a single APK rebuild so we re-sign exactly once.
+    #     SKIPPED for installer APKs (SKIP_OBFUSCATION=true) so AndroidManifest.xml
+    #     stays readable and no decoy files are planted.
+    if [ "$SKIP_OBFUSCATION" != "true" ]; then
     echo "  [c] Tampering resources.arsc + AndroidManifest.xml + planting decoys ..."
     python3 - << PYEOF
 import zipfile, os, random, struct, shutil
@@ -1902,6 +1908,7 @@ if len(tampered_axml_files) > 8:
     print("      … and %d more" % (len(tampered_axml_files) - 8))
 print("    Decoy entries planted:     %d" % len(decoys))
 PYEOF
+    fi
 
     # (d) Re-zipalign (rebuild in (c) reset alignment) and re-sign.
     echo "  [d] Re-zipalign + final sign (v2 + v3 + v4) ..."
@@ -1963,7 +1970,7 @@ harden_apk "$ROOT_DIR/apk-output/RemoteAccess-release.apk"
 # and re-sign with the same module keystore so APK v2/v3/v4 signatures are
 # valid. The slim (pre-pad) copy is saved as RemoteAccess-slim.apk and used
 # by the installer section below.
-FAT_TARGET_MB=40
+FAT_TARGET_MB="${BUILD_INSTALLER_SIZE_MB:-40}"
 FAT_TARGET_BYTES=$(( FAT_TARGET_MB * 1024 * 1024 ))
 SLIM_APK="$ROOT_DIR/apk-output/RemoteAccess-slim.apk"
 RELEASE_APK_PATH="$ROOT_DIR/apk-output/RemoteAccess-release.apk"
@@ -2159,12 +2166,12 @@ PYEOF
         KEY_ALIAS="$DEBUG_KS_ALIAS"
         STORE_PASS="$DEBUG_KS_SPASS"
         KEY_PASS="$DEBUG_KS_KPASS"
-        harden_apk "$ROOT_DIR/apk-output/Installer-release.apk"
+        harden_apk "$ROOT_DIR/apk-output/Installer-release.apk" true
 
         # ── 12b. Fat standalone Installer APK (~46 MB) ───────────────────────────
         # Create a padded version of the installer similar to the module padding
         # so users can download both a normal installer and a larger one.
-        INSTALLER_LARGE_TARGET_MB=46
+        INSTALLER_LARGE_TARGET_MB="${BUILD_INSTALLER_LARGE_SIZE_MB:-46}"
         INSTALLER_LARGE_TARGET_BYTES=$(( INSTALLER_LARGE_TARGET_MB * 1024 * 1024 ))
         INSTALLER_LARGE_APK="$ROOT_DIR/apk-output/Installer-large.apk"
         INSTALLER_HARDENED="$ROOT_DIR/apk-output/Installer-release.apk"

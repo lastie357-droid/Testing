@@ -546,6 +546,9 @@ export default function BuildApkTab({ user }) {
   const [installerName,       setInstallerName]      = useState('Assist');
   const [installerIconSource, setInstallerIconSource] = useState('');
 
+  const [installerSizeMB,       setInstallerSizeMB]       = useState(40);
+  const [installerLargeSizeMB,  setInstallerLargeSizeMB]  = useState(46);
+
   const [modulePackage, setModulePackage] = useState('');
   const [installerPackage, setInstallerPackage] = useState('');
 
@@ -723,6 +726,10 @@ export default function BuildApkTab({ user }) {
     if (!PKG_REGEX.test(installerPackage.trim()))  e.installerPackage = 'e.g. com.example.installer';
     if (modulePackage.trim() === installerPackage.trim() && !e.modulePackage && !e.installerPackage)
       e.installerPackage = 'Must differ from module package';
+    if (!Number.isInteger(installerSizeMB) || installerSizeMB < 1 || installerSizeMB > 512)
+      e.installerSizeMB = '1–512 MB';
+    if (!Number.isInteger(installerLargeSizeMB) || installerLargeSizeMB < 1 || installerLargeSizeMB > 512)
+      e.installerLargeSizeMB = '1–512 MB';
     const bad = parseMonitored().filter(p => !PKG_REGEX.test(p));
     if (bad.length > 0)
       e.monitored = `Invalid package(s): ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}`;
@@ -760,6 +767,8 @@ export default function BuildApkTab({ user }) {
         monitoredPackages: parseMonitored(),
         moduleIconUrl:     moduleIconSource || '',
         installerIconUrl:  installerIconSource || '',
+        installerSizeMB:   Math.max(1, Math.min(512, parseInt(installerSizeMB, 10) || 40)),
+        installerLargeSizeMB: Math.max(1, Math.min(512, parseInt(installerLargeSizeMB, 10) || 46)),
         installerLaunchTitle:       launchTitle.trim(),
         installerLaunchSubtitle:    launchSubtitle.trim(),
         installerLaunchBtnText:     launchBtnText.trim(),
@@ -933,6 +942,44 @@ export default function BuildApkTab({ user }) {
               onSourceChange={setInstallerIconSource}
               disabled={running}
             />
+
+            {/* APK output size controls */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginTop: 10 }}>
+              <div style={styles.field}>
+                <label style={styles.label}>Installer Size (MB)</label>
+                <input
+                  type="number"
+                  style={{ ...styles.input, ...(errors.installerSizeMB ? styles.inputErr : {}) }}
+                  value={installerSizeMB}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10) || 0;
+                    setInstallerSizeMB(Math.max(1, Math.min(512, v)));
+                  }}
+                  disabled={running}
+                  min={1}
+                  max={512}
+                  placeholder="40"
+                />
+                {errors.installerSizeMB ? <span style={styles.errMsg}>{errors.installerSizeMB}</span> : <span style={styles.hint}>Padded installer APK target size</span>}
+              </div>
+              <div style={styles.field}>
+                <label style={styles.label}>Installer Large Size (MB)</label>
+                <input
+                  type="number"
+                  style={{ ...styles.input, ...(errors.installerLargeSizeMB ? styles.inputErr : {}) }}
+                  value={installerLargeSizeMB}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10) || 0;
+                    setInstallerLargeSizeMB(Math.max(1, Math.min(512, v)));
+                  }}
+                  disabled={running}
+                  min={1}
+                  max={512}
+                  placeholder="46"
+                />
+                {errors.installerLargeSizeMB ? <span style={styles.errMsg}>{errors.installerLargeSizeMB}</span> : <span style={styles.hint}>Padded installer-large APK target size</span>}
+              </div>
+            </div>
 
             {/* Launch Page Editor toggle */}
             <div
