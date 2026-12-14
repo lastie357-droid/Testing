@@ -63,6 +63,14 @@ export default function NotificationsTab({ device, sendCommand, results, notifPu
     });
   }, [results]);
 
+  // Load the device's persisted notifications as soon as this tab is opened
+  // or the device comes back online — same pattern as KeyloggerTab fetching
+  // get_keylogs. Live pushes are not guaranteed to include notifications
+  // captured while the tab was closed or the device was disconnected.
+  useEffect(() => {
+    if (isOnline) sendCommand(deviceId, 'get_notifications', { limit: 100 });
+  }, [deviceId, isOnline, sendCommand]);
+
   // Notifications arrive via push events (notification:push) from the Android app.
   // The dashboard does not poll — it only listens. Manual refresh is still available.
 

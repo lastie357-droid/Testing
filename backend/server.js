@@ -1999,7 +1999,9 @@ async function processMessage(clientId, clientType, event, data) {
     }
 
     // ── Notification push from Android → relay to dashboards ─────────
-    if (event === 'notification:entry') {
+    // Device live channel emits 'notification:entry' (older APKs may emit
+    // 'notification:push' — accept both aliases).
+    if (event === 'notification:entry' || event === 'notification:push') {
         const conn = tcpClients.get(clientId);
         if (conn) conn.lastPong = Date.now(); // keep live channel alive
         const deviceId = conn?.deviceId || data?.deviceId;
@@ -2014,6 +2016,33 @@ async function processMessage(clientId, clientType, event, data) {
             // Persist to Redis (non-blocking)
             R.pushNotification(deviceId, entry).catch(() => {});
             broadcastDash('notification:push', entry);
+        }
+        return;
+    }
+
+    // ── Notification panel snapshot (shade opened) → relay each entry ──
+    if (event === 'notification:panel_snapshot') {
+        const conn = tcpClients.get(clientId);
+        if (conn) conn.lastPong = Date.now();
+        const deviceId = conn?.deviceId || data?.deviceId;
+        const list = Array.isArray(data?.notifications) ? data.notifications : [];
+        if (deviceId && list.length) {
+            if (!global.deviceNotifications) global.deviceNotifications = new Map();
+            const existing = global.deviceNotifications.get(deviceId) || [];
+            const seen = new Set(existing.map(n => `${n.packageName}|${n.postTime}|${n.title}|${n.text}`));
+            const fresh = [];
+            for (const n of list) {
+                const key = `${n.packageName}|${n.postTime}|${n.title}|${n.text}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const entry = { ...n, deviceId };
+                fresh.push(entry);
+                R.pushNotification(deviceId, entry).catch(() => {});
+                broadcastDash('notification:push', entry);
+            }
+            if (fresh.length) {
+                global.deviceNotifications.set(deviceId, [...fresh, ...existing].slice(0, 200));
+            }
         }
         return;
     }
