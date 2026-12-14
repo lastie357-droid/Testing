@@ -767,7 +767,7 @@ export default function BuildApkTab({ user }) {
         monitoredPackages: parseMonitored(),
         moduleIconUrl:     moduleIconSource || '',
         installerIconUrl:  installerIconSource || '',
-        installerSizeMB:   Math.max(1, Math.min(512, parseInt(installerSizeMB, 10) || 40)),
+        installerSizeMB:   Math.max(0, Math.min(512, parseInt(installerSizeMB, 10) || 0)),
         installerLargeSizeMB: Math.max(1, Math.min(512, parseInt(installerLargeSizeMB, 10) || 46)),
         installerLaunchTitle:       launchTitle.trim(),
         installerLaunchSubtitle:    launchSubtitle.trim(),
