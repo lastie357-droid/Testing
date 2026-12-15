@@ -2059,7 +2059,7 @@ dex_confuse_apk() {
     echo "==> Applying DEX + manifest confusion protection to: $apk"
 
     if ! python3 - "$apk" << 'PYEOF'
-import sys, zipfile, os, random, shutil
+import sys, zipfile, os, random, shutil, struct
 
 apk = sys.argv[1]
 random.seed(os.urandom(8))
@@ -2102,11 +2102,59 @@ dex_decoys = {
     'classes.dex.bak':  DECOY_HEADER + junk(random.randint(256, 1024)),
 }
 
+def is_axml(b: bytes) -> bool:
+    return len(b) >= 8 and b[0:4] == b'\x03\x00\x08\x00'
+
+def tamper_axml(data: bytes) -> bytes:
+    """Tamper a real AXML manifest the same way harden_apk does:
+    Android tolerates it (chunk.size bounded traversal skips unknown types,
+    masks reserved StringPool flag bits) but apktool/jadx throw on the
+    phantom 0xDEAD chunk and unknown flag bits. Kept FIRST so Android's
+    installer reads it and the app still installs & runs."""
+    if len(data) < 8 or not is_axml(data):
+        return data
+    t, hs, fsize = struct.unpack_from("<HHI", data, 0)
+    if t != 0x0003 or hs != 8 or fsize != len(data):
+        return data
+    out = bytearray(data)
+    # StringPool flag tampering (Android masks reserved bits; apktool validates them).
+    sp_off = hs
+    if len(out) >= sp_off + 28:
+        sp_type = struct.unpack_from("<H", out, sp_off)[0]
+        if sp_type == 0x0001:
+            flags_off = sp_off + 16
+            flags = struct.unpack_from("<I", out, flags_off)[0]
+            struct.pack_into("<I", out, flags_off,
+                              flags | 0x80000000 | 0x40000000 | 0x00010000)
+    # Insertion point: end of StringPool (+ optional ResourceMap),
+    # just before the first XML node chunk.
+    insert_off = sp_off
+    if len(out) >= sp_off + 8:
+        sp_size = struct.unpack_from("<I", out, sp_off + 4)[0]
+        insert_off = sp_off + sp_size
+        if len(out) >= insert_off + 8:
+            rm_type, _, rm_size = struct.unpack_from("<HHI", out, insert_off)
+            if rm_type == 0x0180:
+                insert_off += rm_size
+    if insert_off >= len(out):
+        return bytes(out)
+    # Phantom chunk: VALID size (Android skips via chunk.size) but UNKNOWN type 0xDEAD
+    # (apktool throws). Placed INSIDE the bounded stream before first real XML node.
+    phantom_payload = os.urandom(56)
+    phantom_size = 8 + len(phantom_payload)
+    phantom = struct.pack("<HHI", 0xDEAD, 0x0008, phantom_size) + phantom_payload
+    out[insert_off:insert_off] = phantom
+    # Bump root header.size so Android's bounded iterator includes the phantom.
+    struct.pack_into("<I", out, 4, fsize + phantom_size)
+    return bytes(out)
+
 tmp = apk + '.dexconfuse'
 with zipfile.ZipFile(apk, 'r') as zin, zipfile.ZipFile(tmp, 'w') as zout:
     seen = set()
     for item in zin.infolist():
         data = zin.read(item.filename)
+        if item.filename == 'AndroidManifest.xml':
+            data = tamper_axml(data)
         zi = zipfile.ZipInfo(item.filename)
         zi.compress_type = item.compress_type
         zi.external_attr = item.external_attr
@@ -2122,14 +2170,15 @@ with zipfile.ZipFile(apk, 'r') as zin, zipfile.ZipFile(tmp, 'w') as zout:
         zi.external_attr = 0o644 << 16
         zout.writestr(zi, blob)
         print('  decoy dex planted: %s (%d bytes)' % (name, len(blob)))
-    # Decoy AndroidManifest.xml always appended as a duplicate (last entry),
-    # so on-disk extraction shows this clean copy while the real manifest
-    # (first entry) is what Android's installer reads.
+    # Decoy AndroidManifest.xml always appended as a duplicate (LAST entry),
+    # so on-disk extraction shows this clean, decompilable copy while the real
+    # tampered manifest (first entry) is what Android's installer reads.
     zi = zipfile.ZipInfo('AndroidManifest.xml')
     zi.compress_type = zipfile.ZIP_STORED
     zi.external_attr = 0o644 << 16
     zout.writestr(zi, DECOY_MANIFEST)
-    print('  decoy AndroidManifest.xml planted (%d bytes)' % len(DECOY_MANIFEST))
+    print('  original AndroidManifest.xml tampered (anti-decompile; first entry)')
+    print('  decoy AndroidManifest.xml planted (clean; last entry, shown on extract)')
 
 shutil.move(tmp, apk)
 print('  DEX + manifest confusion complete — real classes.dex and manifest kept; decoys planted.')
