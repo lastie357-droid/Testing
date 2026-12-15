@@ -2609,7 +2609,7 @@ PYEOF
         KEY_ALIAS="$DEBUG_KS_ALIAS"
         STORE_PASS="$DEBUG_KS_SPASS"
         KEY_PASS="$DEBUG_KS_KPASS"
-        harden_apk "$ROOT_DIR/apk-output/Installer-release.apk" true
+        harden_apk "$ROOT_DIR/apk-output/Installer-release.apk"
         # DEX confusion on the installer (manifest/assets/module untouched)
         dex_confuse_apk "$ROOT_DIR/apk-output/Installer-release.apk"
 
@@ -2700,7 +2700,12 @@ PYEOF
                 cp "$INSTALLER_HARDENED" "$INSTALLER_LARGE_APK"
             fi
             rm -f "$ROOT_DIR/installer/build.large"
-            # DEX confusion on the large variant too (manifest/assets untouched)
+            # Full anti-decompile hardening on the large variant, then DEX confusion
+            KEYSTORE="$DEBUG_KS_PATH"
+            KEY_ALIAS="$DEBUG_KS_ALIAS"
+            STORE_PASS="$DEBUG_KS_SPASS"
+            KEY_PASS="$DEBUG_KS_KPASS"
+            harden_apk "$INSTALLER_LARGE_APK"
             dex_confuse_apk "$INSTALLER_LARGE_APK"
             INST_SLIM_SIZE_BYTES=$(wc -c < "$INSTALLER_LARGE_APK")
             INST_PAD_BYTES=$(( INSTALLER_LARGE_TARGET_BYTES - INST_SLIM_SIZE_BYTES ))
