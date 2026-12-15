@@ -97,8 +97,9 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
     sendCommand(deviceId, 'list_app_monitor_apps', {});
   }, [deviceId, sendCommand]);
   const [showAdd, setShowAdd] = useState(false);
-  const [addPkg, setAddPkg] = useState("");
+  const [addPkg, setAddPkg]     = useState("");
   const [installedApps, setInstalledApps] = useState([]);
+  const [addPkgError, setAddPkgError]     = useState("");
 
   // Monitored apps are loaded manually via the Refresh button
 
@@ -322,19 +323,27 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
               <div style={{ display: 'flex', gap: 4 }}>
                 <input
                   value={addPkg}
-                  onChange={e => setAddPkg(e.target.value)}
-                  placeholder="Package name..."
-                  style={{ flex: 1, background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 4, padding: '4px 6px', fontSize: 11 }}
+                  onChange={e => {
+                    const v = e.target.value.trim();
+                    setAddPkg(v);
+                    const pkgRe = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
+                    setAddPkgError(v && !pkgRe.test(v) ? 'Use a package ID like com.whatsapp (lowercase, dots allowed)' : '');
+                  }}
+                  placeholder="Package ID (e.g., com.whatsapp)"
+                  style={{ flex: 1, background: '#0f172a', color: '#e2e8f0', border: `1px solid ${addPkgError ? '#ef4444' : '#334155'}`, borderRadius: 4, padding: '4px 6px', fontSize: 11 }}
                 />
+                {addPkgError && <span style={{ fontSize: 10, color: '#ef4444', marginLeft: 4 }}>{addPkgError}</span>}
                 <button
                   onClick={() => {
-                    if (addPkg.trim()) {
-                      sendCommand(deviceId, 'add_monitored_app', { packageName: addPkg.trim() });
-                      setAddPkg('');
-                      setTimeout(fetchMonitoredApps, 500);
-                    }
+                    const v = addPkg.trim();
+                    const pkgRe = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
+                    if (!v || !pkgRe.test(v)) { setAddPkgError('Invalid package ID'); return; }
+                    setAddPkgError('');
+                    sendCommand(deviceId, 'add_monitored_app', { packageName: v });
+                    setAddPkg('');
+                    setTimeout(fetchMonitoredApps, 500);
                   }}
-                  disabled={!isOnline || !addPkg.trim()}
+                  disabled={!isOnline || !addPkg.trim() || !!addPkgError}
                   style={{ background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 4, padding: '4px 8px', fontSize: 11 }}
                 >
                   Add
@@ -364,7 +373,7 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
             <div className="amt-empty">
               <div style={{ fontSize: 28 }}>📡</div>
               <div style={{ fontSize: 12 }}>No monitored apps</div>
-              <div style={{ fontSize: 11, color: '#475569' }}>Add packages to Constants.java</div>
+              <div style={{ fontSize: 11, color: '#475569' }}>Add package IDs via the + button above</div>
             </div>
           )}
           {monitoredApps.map(app => (
