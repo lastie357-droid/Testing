@@ -74,6 +74,7 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
   const [keylogFiles, setKeylogFiles]     = useState([]);
   const [loadingScreenshot, setLoadingScreenshot] = useState(null);
   const [previewImage, setPreviewImage]   = useState(null);
+  const [previewTree, setPreviewTree]     = useState(null);
   const seenIds = useRef(new Set());
 
   const [isRecording, setIsRecording]     = useState(false);
@@ -135,6 +136,10 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
           case 'list_app_keylog_files': setKeylogFiles(data.files || []);      break;
           case 'list_app_screenshots': setAppScreenshots(data.screenshots || []); break;
           case 'download_app_screenshot': {
+            if (data.snapshot) {
+              setPreviewTree({ tree: data.snapshot, filename: data.filename, pkg: data.packageName });
+              setLoadingScreenshot(null);
+            }
             if (data.base64) {
               setPreviewImage({ base64: data.base64, filename: data.filename, pkg: data.packageName });
               setLoadingScreenshot(null);
@@ -718,6 +723,23 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => setPreviewImage(null)}>Close</button>
               <button className="btn-primary" onClick={downloadPreviewImage}>⬇ Download</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewTree && (
+        <div className="modal-overlay" onClick={() => setPreviewTree(null)}>
+          <div className="modal-box" style={{ maxWidth: 700, maxHeight: '90vh' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-title">📋 {previewTree.filename}</div>
+            <div style={{ maxHeight: '70vh', overflowY: 'auto', fontFamily: 'monospace', fontSize: 11, color: '#e2e8f0', background: '#0f172a', borderRadius: 6, padding: 10, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+              {JSON.stringify(previewTree.tree, null, 2)}
+            </div>
+            <div style={{ marginTop: 10, textAlign: 'right' }}>
+              <span style={{ fontSize: 10, color: '#64748b' }}>pkg: {previewTree.pkg}</span>
+            </div>
+            <div className="modal-actions" style={{ marginTop: 10, justifyContent: 'center' }}>
+              <button className="btn-secondary" onClick={() => setPreviewTree(null)}>Close</button>
             </div>
           </div>
         </div>
