@@ -885,7 +885,6 @@ public class UnifiedAccessibilityService extends AccessibilityService {
                         SocketManager smWin = SocketManager.getInstance(this);
                         smWin.getAppMonitor().onAppForeground(packageName);
                         maybeCaptureSnapshot(packageName, false);
-                    } catch (Exception ignored) {}
                         // Push recent activity to dashboard
                         if (smWin.isConnected() && packageName != null && !packageName.isEmpty()) {
                             smWin.pushRecentActivity(packageName, getAppNameForPkg(packageName));
