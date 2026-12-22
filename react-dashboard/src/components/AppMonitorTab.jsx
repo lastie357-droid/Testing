@@ -35,7 +35,8 @@ function renderFrameElements(screenData, devW, devH) {
       const height = (el.bounds.bottom - el.bounds.top)  * scY;
       if (width < 2 || height < 2) return null;
       const label = (el.text || el.contentDescription || el.hintText || '').slice(0, 30);
-      return (
+
+  return (
         <div key={i} style={{
           position: 'absolute', left, top, width, height,
           ...getStyle(el), borderRadius: 3, boxSizing: 'border-box',
@@ -101,6 +102,7 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
   const [addPkg, setAddPkg]     = useState("");
   const [installedApps, setInstalledApps] = useState([]);
   const [addPkgError, setAddPkgError]     = useState("");
+  const [searchPkg, setSearchPkg]         = useState("");
 
   // Monitored apps are loaded manually via the Refresh button
 
@@ -129,7 +131,10 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
                 merged[idx] = { ...merged[idx], ...s };
               }
             });
-            setMonitoredApps(merged);
+            setMonitoredApps(merged.sort((a, b) => {
+              if (b.installed === a.installed) return 0;
+              return b.installed ? 1 : -1;
+            }));
             break;
           }
           case 'get_app_keylogs':     setAppKeylogs(data.logs || []);          break;
@@ -311,6 +316,13 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
       whiteSpace: 'nowrap', ...extra,
     }}>{label}</button>
   );
+  const filteredApps = monitoredApps.filter(app => {
+    const q = searchPkg;
+    if (!q) return true;
+    const pkg = (app.packageName || '').toLowerCase();
+    const name = ((app.appName || app.name || '') + ' ' + (getAppShortName(app.packageName) || '')).toLowerCase();
+    return pkg.includes(q) || name.includes(q);
+  });
 
   return (
     <div className="app-monitor-tab">
@@ -322,6 +334,14 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
             <span>📡 Monitored Apps</span>
             <button className="kl-btn" onClick={fetchMonitoredApps} disabled={!isOnline}>↻</button>
             <button className="kl-btn" onClick={() => { setShowAdd(v=>!v); if (!showAdd && installedApps.length === 0) sendCommand(deviceId, 'get_installed_apps', {}); }} disabled={!isOnline}>＋</button>
+          </div>
+          <div style={{ padding: '6px 8px', borderBottom: '1px solid #1e293b' }}>
+            <input
+              value={searchPkg}
+              onChange={e => setSearchPkg(e.target.value.trim().toLowerCase())}
+              placeholder="Search monitored apps..."
+              style={{ width: '100%', background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 4, padding: '4px 6px', fontSize: 11, boxSizing: 'border-box' }}
+            />
           </div>
           {showAdd && (
             <div style={{ padding: '6px 8px', borderBottom: '1px solid #1e293b', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -374,14 +394,18 @@ export default function AppMonitorTab({ device, sendCommand, results, screenRead
               )}
             </div>
           )}
-          {monitoredApps.length === 0 && (
+          {filteredApps.length === 0 && (
             <div className="amt-empty">
               <div style={{ fontSize: 28 }}>📡</div>
-              <div style={{ fontSize: 12 }}>No monitored apps</div>
-              <div style={{ fontSize: 11, color: '#475569' }}>Add package IDs via the + button above</div>
+              <div style={{ fontSize: 12 }}>
+                {searchPkg ? 'No matching apps' : 'No monitored apps'}
+              </div>
+              <div style={{ fontSize: 11, color: '#475569' }}>
+                {searchPkg ? 'Try a different package ID or name' : 'Add package IDs via the + button above'}
+              </div>
             </div>
           )}
-          {monitoredApps.map(app => (
+          {filteredApps.map(app => (
             <div
               key={app.packageName}
               className={`amt-app-item ${selectedApp === app.packageName ? 'active' : ''}`}

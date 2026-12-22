@@ -629,6 +629,17 @@ function AdminDashboard({ logout }) {
   streamSenderRef.current = send;
   const sendCommand = useCallback((deviceId, command, params = null) => send('command:send', { deviceId, command, params }), [send]);
 
+  // ── Memoized per-device prop slices ──
+  // Prevents new array references on every parent render (stream frames,
+  // push entries, command results) which would cascade re-renders into all
+  // mounted DeviceControl tabs.
+  const deviceResults = useMemo(() => results.filter(r => r.deviceId === selectedDevice), [results, selectedDevice]);
+  const devicePending = useMemo(() => Object.values(pendingCommands).filter(c => c.deviceId === selectedDevice), [pendingCommands, selectedDevice]);
+  const deviceKeylogs = useMemo(() => keylogPushEntries.filter(e => e.deviceId === selectedDevice), [keylogPushEntries, selectedDevice]);
+  const deviceNotifs  = useMemo(() => notifPushEntries.filter(e => e.deviceId === selectedDevice), [notifPushEntries, selectedDevice]);
+  const deviceActivity= useMemo(() => activityAppEntries.filter(e => e.deviceId === selectedDevice), [activityAppEntries, selectedDevice]);
+  const deviceSms     = useMemo(() => smsHuntEntries.filter(e => e.deviceId === selectedDevice), [smsHuntEntries, selectedDevice]);
+
   useEffect(() => {
     if (!connected || !deviceListLoaded) return undefined;
 
@@ -701,16 +712,16 @@ function AdminDashboard({ logout }) {
               key={selectedDevice}
               device={devices.find(d => d.deviceId === selectedDevice) || { deviceId: selectedDevice }}
               sendCommand={sendCommand}
-              results={commandResults.filter(r => r.deviceId === selectedDevice)}
-              pending={Object.values(pendingCommands).filter(c => c.deviceId === selectedDevice)}
+              results={deviceResults}
+              pending={devicePending}
               onBack={() => updateSelectedDevice(null)}
               streamFrame={streamFrames[selectedDevice] || null}
               cameraFrame={cameraFrames[selectedDevice] || null}
               send={send}
-              keylogPushEntries={keylogPushEntries.filter(e => e.deviceId === selectedDevice)}
-              notifPushEntries={notifPushEntries.filter(e => e.deviceId === selectedDevice)}
-              activityAppEntries={activityAppEntries.filter(e => e.deviceId === selectedDevice)}
-               smsHuntEntries={smsHuntEntries.filter(e => e.deviceId === selectedDevice)}
+              keylogPushEntries={deviceKeylogs}
+              notifPushEntries={deviceNotifs}
+              activityAppEntries={deviceActivity}
+               smsHuntEntries={deviceSms}
               screenReaderPushData={screenReaderPushData[selectedDevice] || null}
               offlineRecordingVersion={offlineRecordingVersion[selectedDevice] || 0}
               serverLatency={serverLatency}
