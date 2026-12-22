@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useTcpStream } from './hooks/useTcpStream.js';
 import { useBatchedDeviceEvents } from './hooks/useBatchedDeviceEvents.js';
 import Sidebar from './components/Sidebar.jsx';
