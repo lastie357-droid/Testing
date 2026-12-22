@@ -16,6 +16,7 @@ import UserLogin from './components/UserLogin.jsx';
 import UserRegister from './components/UserRegister.jsx';
 import TermsAndConditions from './components/TermsAndConditions.jsx';
 import UserDashboard from './components/UserDashboard.jsx';
+import { usePersistentPreference } from './utils/uiPreferences.js';
 import './App.css';
 
 // ─── Determine initial mode from localStorage ───────────────────────────────
@@ -189,12 +190,13 @@ function Splash({ text }) {
 // ─── Admin dashboard ─────────────────────────────────────────────────────────
 const DEVICE_LIVENESS_TIMEOUT_MS = 70_000;
 const DEVICE_LIVENESS_CHECK_MS = 5_000;
+const ADMIN_DASHBOARD_VIEWS = ['overview', 'users', 'build', 'notifications', 'settings', 'ports'];
 
 function AdminDashboard({ logout }) {
   const [devices, setDevices]                         = useState([]);
   const [deviceListLoaded, setDeviceListLoaded]       = useState(false);
   const [selectedDevice, setSelectedDevice]           = useState(null);
-  const [globalView, setGlobalView]                   = useState('overview');
+  const [globalView, setGlobalView]                   = usePersistentPreference('dashboard.ui.adminView', 'overview', ADMIN_DASHBOARD_VIEWS);
   const [commandResults, setCommandResults]           = useState([]);
   const [pendingCommands, setPendingCommands]         = useState({});
   const [activityLog, setActivityLog]                 = useState([]);

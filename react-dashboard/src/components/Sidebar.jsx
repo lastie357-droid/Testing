@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import DeviceActions from './DeviceActions.jsx';
+import { usePersistentPreference } from '../utils/uiPreferences.js';
 
 export default function Sidebar({ devices, selectedDevice, onSelectDevice, onBlockDevice, onDeleteDevice, deviceActionBusy }) {
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = usePersistentPreference('dashboard.ui.sidebarCollapsed', true, [true, false]);
 
   const online  = devices.filter(d => d.isOnline);
   const offline = devices.filter(d => !d.isOnline);

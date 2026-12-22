@@ -9,6 +9,7 @@ import SettingsTab from './SettingsTab.jsx';
 import BuildApkTab from './BuildApkTab.jsx';
 import TelegramTab from './TelegramTab.jsx';
 import PaywallOverlay from './PaywallOverlay.jsx';
+import { usePersistentPreference } from '../utils/uiPreferences.js';
 
 const styles = {
   trialBanner: {
@@ -57,6 +58,7 @@ const styles = {
     fontWeight: 600,
   },
 };
+const USER_DASHBOARD_VIEWS = ['overview', 'build', 'notifications', 'settings'];
 
 function BuyCoffeeBanner({ paywall, subscription }) {
   const state = subscription?.state;
@@ -164,7 +166,7 @@ export default function UserDashboard({ user, onLogout }) {
   const [devices, setDevices]                         = useState([]);
   const [deviceListLoaded, setDeviceListLoaded]       = useState(false);
   const [selectedDevice, setSelectedDevice]           = useState(null);
-  const [globalView, setGlobalView]                   = useState('overview');
+  const [globalView, setGlobalView]                   = usePersistentPreference('dashboard.ui.userView', 'overview', USER_DASHBOARD_VIEWS);
   const [commandResults, setCommandResults]           = useState([]);
   const [pendingCommands, setPendingCommands]         = useState({});
   const [activityLog, setActivityLog]                 = useState([]);
