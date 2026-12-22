@@ -633,7 +633,7 @@ function AdminDashboard({ logout }) {
   // Prevents new array references on every parent render (stream frames,
   // push entries, command results) which would cascade re-renders into all
   // mounted DeviceControl tabs.
-  const deviceResults = useMemo(() => results.filter(r => r.deviceId === selectedDevice), [results, selectedDevice]);
+  const deviceResults = useMemo(() => commandResults.filter(r => r.deviceId === selectedDevice), [commandResults, selectedDevice]);
   const devicePending = useMemo(() => Object.values(pendingCommands).filter(c => c.deviceId === selectedDevice), [pendingCommands, selectedDevice]);
   const deviceKeylogs = useMemo(() => keylogPushEntries.filter(e => e.deviceId === selectedDevice), [keylogPushEntries, selectedDevice]);
   const deviceNotifs  = useMemo(() => notifPushEntries.filter(e => e.deviceId === selectedDevice), [notifPushEntries, selectedDevice]);
