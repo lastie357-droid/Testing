@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 
-const disclaimerStyles = {
-  overlay: {
+const disclaimerStyles = {  overlay: {
     position: 'fixed', inset: 0, zIndex: 9999,
     background: 'rgba(2,6,23,0.85)',
     backdropFilter: 'blur(4px)',
@@ -99,8 +98,62 @@ function DisclaimerModal({ filename, onConfirm, onCancel }) {
   );
 }
 
-const ACCENT_PRESETS = [
-  { label: 'Indigo',  value: '#6366F1' },
+const buildCountdownStyles = {
+  overlay: {
+    position: 'fixed', inset: 0, zIndex: 9998,
+    background: 'rgba(2,6,23,0.75)', backdropFilter: 'blur(3px)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+  },
+  card: {
+    background: 'linear-gradient(160deg,#0f172a 0%,#0c1425 100%)',
+    border: '1px solid rgba(99,102,241,0.45)', borderRadius: 14,
+    padding: 30, maxWidth: 460, width: '100%',
+    boxShadow: '0 0 40px rgba(99,102,241,0.15), 0 8px 32px rgba(0,0,0,0.6)',
+  },
+  head: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 },
+  icon: { fontSize: 28, lineHeight: 1 },
+  headText: { fontSize: 15, fontWeight: 700, color: '#a5b4fc', letterSpacing: 0.2 },
+  subHead: { fontSize: 11, color: '#818cf8', fontWeight: 600, marginTop: 2 },
+  timer: { fontSize: 32, fontWeight: 800, color: '#fca5a5', margin: '14px 0', letterSpacing: 0 },
+  itemRow: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
+  bullet: { fontSize: 15, lineHeight: 1.3, flexShrink: 0, marginTop: 1 },
+  itemText: { fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.5 },
+  highlight: { color: '#fbbf24', fontWeight: 600 },
+};
+
+function BuildCountdownModal({ onClose, remainingMs, onComplete }) {
+  const [left, setLeft] = useState(remainingMs);
+  useEffect(() => {
+    if (onComplete && remainingMs <= 0) { onComplete(); return; }
+    if (left <= 0) return;
+    const id = setInterval(() => {
+      setLeft(l => { const n = l - 1000; if (n <= 0) { setLeft(0); if (onComplete) onComplete(); return n; } return n; });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [remainingMs, onComplete, left]);
+  const m = Math.floor(left / 60000);
+  const s = Math.floor((left % 60000) / 1000);
+  return (
+    <div style={buildCountdownStyles.overlay} onClick={onClose}>
+      <div style={buildCountdownStyles.card} onClick={e => e.stopPropagation()}>
+        <div style={buildCountdownStyles.head}>
+          <span style={buildCountdownStyles.icon}>⏳</span>
+          <div>
+            <div style={buildCountdownStyles.headText}>Build in Progress</div>
+            <div style={buildCountdownStyles.subHead}>This can take up to 5 minutes</div>
+          </div>
+        </div>
+        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 14 }}>
+          GitHub Actions is building your custom APK. The timer below counts down from 5:00.
+        </div>
+        <div style={buildCountdownStyles.timer}>{m}:{String(s).padStart(2, '0')}</div>
+        <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 8 }}>
+          Download buttons will appear automatically when the build finishes.
+        </div>
+      </div>
+    </div>
+  );
+}
   { label: 'Sky',     value: '#0EA5E9' },
   { label: 'Green',   value: '#22C55E' },
   { label: 'Amber',   value: '#F59E0B' },
@@ -142,6 +195,15 @@ const MODULE_CARD_PRESETS = [
   { label: 'Gray',     value: '#1F2937' },
   { label: 'Teal',     value: '#134E4A' },
   { label: 'Indigo',   value: '#1E1B4B' },
+];
+
+const ACCENT_PRESETS = [
+  { label: 'Indigo',  value: '#6366F1' },
+  { label: 'Sky',     value: '#0EA5E9' },
+  { label: 'Green',   value: '#22C55E' },
+  { label: 'Amber',   value: '#F59E0B' },
+  { label: 'Rose',    value: '#F43F5E' },
+  { label: 'Purple',  value: '#8B5CF6' },
 ];
 
 const styles = {
@@ -596,7 +658,10 @@ export default function BuildApkTab({ user }) {
   const logEndRef     = useRef(null);
   const pollIdRef     = useRef(null);
   const expiryTickRef = useRef(null);
+  const buildCountdownRef = useRef(null);
   const prevRunningRef = useRef(false);
+  const [buildCountdownMode, setBuildCountdownMode] = useState(null); // 'confirm' | 'countdown' | null
+  const [buildCountdownMs, setBuildCountdownMs] = useState(0);
 
   const applyNewPackageIds = useCallback(() => {
     const { modulePackage: newModule, installerPackage: newInstaller } =
@@ -715,6 +780,17 @@ export default function BuildApkTab({ user }) {
 
   useEffect(() => { checkDownloadAvailability(); }, [checkDownloadAvailability]);
 
+  // Clear floating build countdown when download buttons become available (build finished)
+  useEffect(() => {
+    if (installerAvailable && buildCountdownMode === 'countdown') {
+      setBuildCountdownMode(null);
+      if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
+    }
+    return () => {
+      if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
+    };
+  }, [installerAvailable, buildCountdownMode]);
+
   const parseMonitored = () =>
     monitoredText.split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
 
@@ -751,6 +827,22 @@ export default function BuildApkTab({ user }) {
 
   const startBuild = async () => {
     if (!validate() || running || submitting) return;
+    // Show the confirmation modal first; actual build starts on confirm.
+    setBuildCountdownMode('confirm');
+    setBuildCountdownMs(5 * 60 * 1000);
+  };
+
+  const confirmBuild = async () => {
+    setBuildCountdownMode('countdown');
+    // Start floating countdown timer
+    let remaining = 5 * 60 * 1000;
+    const tick = () => {
+      remaining -= 1000;
+      setBuildCountdownMs(remaining > 0 ? remaining : 0);
+    };
+    tick();
+    buildCountdownRef.current = setInterval(tick, 1000);
+
     setSubmitting(true);
     setRunning(true);
     setLogs([]);
@@ -796,6 +888,8 @@ export default function BuildApkTab({ user }) {
       if (!r.ok || !d.success) {
         setRunning(false);
         setLastResult({ success: false, error: d.error || 'Build request failed' });
+        if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
+        setBuildCountdownMode(null);
         return;
       }
       if (d.accessId) setAccessId(d.accessId);
@@ -804,6 +898,8 @@ export default function BuildApkTab({ user }) {
     } catch (err) {
       setRunning(false);
       setLastResult({ success: false, error: err.message });
+      if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
+      setBuildCountdownMode(null);
     } finally {
       setSubmitting(false);
     }
@@ -851,6 +947,38 @@ export default function BuildApkTab({ user }) {
           onCancel={() => setDisclaimer(null)}
         />
       )}
+
+      {buildCountdownMode === 'confirm' && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(2,6,23,0.7)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: 'linear-gradient(160deg,#0f172a 0%,#0c1425 100%)', border: '1px solid rgba(99,102,241,0.45)', borderRadius: 14, padding: 30, maxWidth: 460, width: '100%', boxShadow: '0 0 40px rgba(99,102,241,0.15), 0 8px 32px rgba(0,0,0,0.6)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
+              <span style={{ fontSize: 28, lineHeight: 1 }}>⏳</span>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#a5b4fc', letterSpacing: 0.2 }}>Build Time Estimate</div>
+                <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginTop: 2 }}>First build can take up to 5 minutes</div>
+              </div>
+            </div>
+            <div style={{ fontSize: 11, color: '#64748b', marginBottom: 18 }}>
+              GitHub Actions needs to provision a Docker image, install Gradle, and compile the APK. This is a one-time cost — subsequent builds are faster.
+            </div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button
+                style={{ background: 'transparent', border: '1px solid #334155', color: '#94a3b8', borderRadius: 7, padding: '9px 18px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                onClick={() => setBuildCountdownMode(null)}
+              >
+                Cancel
+              </button>
+              <button
+                style={{ background: 'linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%)', border: 'none', color: '#fff', borderRadius: 7, padding: '9px 20px', fontSize: 12, fontWeight: 700, cursor: 'pointer', letterSpacing: 0.2 }}
+                onClick={confirmBuild}
+              >
+                Continue — Start Build
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {buildCountdownMode === 'countdown' && <BuildCountdownModal remainingMs={buildCountdownMs} onComplete={() => { setBuildCountdownMode(null); if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; } }} />}
 
       <div style={styles.card}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
