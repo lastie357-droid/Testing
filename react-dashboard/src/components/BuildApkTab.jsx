@@ -122,17 +122,9 @@ const buildCountdownStyles = {
 };
 
 function BuildCountdownModal({ onClose, remainingMs, onComplete }) {
-  const [left, setLeft] = useState(remainingMs);
-  useEffect(() => {
-    if (onComplete && remainingMs <= 0) { onComplete(); return; }
-    if (left <= 0) return;
-    const id = setInterval(() => {
-      setLeft(l => { const n = l - 1000; if (n <= 0) { setLeft(0); if (onComplete) onComplete(); return n; } return n; });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [remainingMs, onComplete, left]);
-  const m = Math.floor(left / 60000);
-  const s = Math.floor((left % 60000) / 1000);
+  if (onComplete && remainingMs <= 0) { onComplete(); return null; }
+  const m = Math.floor(remainingMs / 60000);
+  const s = Math.floor((remainingMs % 60000) / 1000);
   return (
     <div style={buildCountdownStyles.overlay} onClick={onClose}>
       <div style={buildCountdownStyles.card} onClick={e => e.stopPropagation()}>
@@ -154,12 +146,6 @@ function BuildCountdownModal({ onClose, remainingMs, onComplete }) {
     </div>
   );
 }
-  { label: 'Sky',     value: '#0EA5E9' },
-  { label: 'Green',   value: '#22C55E' },
-  { label: 'Amber',   value: '#F59E0B' },
-  { label: 'Rose',    value: '#F43F5E' },
-  { label: 'Purple',  value: '#8B5CF6' },
-];
 
 const MODULE_ACCENT_PRESETS = [
   { label: 'Sky',     value: '#0EA5E9' },
