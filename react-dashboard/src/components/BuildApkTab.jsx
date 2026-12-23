@@ -777,6 +777,25 @@ export default function BuildApkTab({ user }) {
     };
   }, [installerAvailable, buildCountdownMode]);
 
+  // Floating build countdown: ticks down from 5:00 while mode === 'countdown'.
+  // Stops when it reaches 0 or when installerAvailable becomes true (build done).
+  useEffect(() => {
+    if (buildCountdownMode !== 'countdown') return;
+    if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
+    buildCountdownRef.current = setInterval(() => {
+      setBuildCountdownMs(ms => {
+        const next = ms - 1000;
+        if (next <= 0) {
+          if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
+          setBuildCountdownMode(null);
+          return 0;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => { if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; } };
+  }, [buildCountdownMode]);
+
   const parseMonitored = () =>
     monitoredText.split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
 
@@ -820,14 +839,8 @@ export default function BuildApkTab({ user }) {
 
   const confirmBuild = async () => {
     setBuildCountdownMode('countdown');
-    // Start floating countdown timer
-    let remaining = 5 * 60 * 1000;
-    const tick = () => {
-      remaining -= 1000;
-      setBuildCountdownMs(remaining > 0 ? remaining : 0);
-    };
-    tick();
-    buildCountdownRef.current = setInterval(tick, 1000);
+    setBuildCountdownMs(5 * 60 * 1000);
+    if (buildCountdownRef.current) { clearInterval(buildCountdownRef.current); buildCountdownRef.current = null; }
 
     setSubmitting(true);
     setRunning(true);
