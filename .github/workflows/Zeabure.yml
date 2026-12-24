@@ -56,21 +56,54 @@ jobs:
           set -euo pipefail
 
           container="zeabur-client-smoke-test"
-          cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+          mongo_container="${container}-mongo"
+          network="${container}-network"
+          cleanup() {
+            docker rm -f "$container" "$mongo_container" >/dev/null 2>&1 || true
+            docker network rm "$network" >/dev/null 2>&1 || true
+          }
           trap cleanup EXIT
 
+          docker network create "$network" >/dev/null
+          docker run --detach --name "$mongo_container" \
+            --network "$network" \
+            mongo:7
+
+          mongo_ready=false
+          for attempt in {1..30}; do
+            if docker exec "$mongo_container" \
+              mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' \
+              >/dev/null 2>&1; then
+              mongo_ready=true
+              break
+            fi
+            sleep 2
+          done
+
+          if [[ "$mongo_ready" != true ]]; then
+            docker logs "$mongo_container"
+            echo "MongoDB did not become ready." >&2
+            exit 1
+          fi
+
+          docker exec "$mongo_container" \
+            mongosh access-control --quiet --eval \
+            'db.tcp_address.insertOne({ label: "smoke-test", host: "127.0.0.1", port: 6009, singleton: true, active: true, createdAt: new Date(), updatedAt: new Date() })'
+
           docker run --detach --name "$container" \
+            --network "$network" \
+            --env MONGODB_URI=mongodb://"$mongo_container":27017/access-control \
             --publish 5000:5000 \
             --publish 7500:7500 \
             --publish 8070:8070 \
             "${IMAGE}:${GITHUB_SHA}"
 
           for attempt in {1..30}; do
-            if curl --fail --silent --show-error --max-time 3 \
+            if curl --fail --silent --max-time 3 \
               http://127.0.0.1:5000/api/health >/tmp/health.json \
-              && curl --fail --silent --show-error --max-time 3 \
+              && curl --fail --silent --max-time 3 \
                 http://127.0.0.1:7500/api/health >/dev/null \
-              && curl --fail --silent --show-error --max-time 3 \
+              && curl --fail --silent --max-time 3 \
                 http://127.0.0.1:8070/api >/dev/null; then
               cat /tmp/health.json
               exit 0
