@@ -188,7 +188,7 @@ function StepEditor({ step, apps, onChange }) {
   }
 }
 
-function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, runningIndex, completedIndices, errorIndex }) {
+function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, onToggleMinimize, onSetPosition, runningIndex, completedIndices, errorIndex }) {
   const info = STEP_TYPES.find(s => s.type === step.type);
   const isRunning   = runningIndex === index;
   const isCompleted = completedIndices.includes(index);
@@ -210,9 +210,34 @@ function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, runnin
         background: isCompleted ? '#22c55e' : isRunning ? '#f59e0b' : hasError ? '#ef4444' : '#1a1a2e',
         border: `2px solid ${info.color}`, display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: 12, fontWeight: 700, color: isCompleted || isRunning || hasError ? '#fff' : info.color,
-        flexShrink: 0, transition: 'all 0.3s'
+        flexShrink: 0, transition: 'all 0.3s', cursor: 'pointer', userSelect: 'none',
+        onClick: () => setEditingPosition({ index, value: index + 1 }),
+        title: `Move step ${index + 1} to position (1-${total})`
       }}>
-        {isCompleted ? '✓' : isRunning ? '⟳' : hasError ? '✗' : index + 1}
+        {editingPosition?.index === index ? (
+          <input
+            autoFocus
+            defaultValue={index + 1}
+            type="number"
+            min={1}
+            max={total}
+            onChange={e => setEditingPosition({ ...editingPosition, value: parseInt(e.target.value) || 1 })}
+            onBlur={() => {
+              if (editingPosition) setStepPosition(index, editingPosition.value - 1);
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && editingPosition) setStepPosition(index, editingPosition.value - 1);
+              if (e.key === 'Escape') setEditingPosition(null);
+            }}
+            style={{
+              width: '100%', height: '100%', border: 'none', borderRadius: 10,
+              textAlign: 'center', fontSize: 12, fontWeight: 700,
+              background: 'rgba(99,102,241,0.2)', color: '#a78bfa', boxSizing: 'border-box',
+            }}
+          />
+        ) : (
+          isCompleted ? '✓' : isRunning ? '⟳' : hasError ? '✗' : index + 1
+        )}
       </div>
 
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -222,12 +247,25 @@ function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, runnin
           {isRunning   && <span style={{ fontSize: 11, color: '#f59e0b' }}>● Running…</span>}
           {isCompleted && <span style={{ fontSize: 11, color: '#22c55e' }}>✓ Done</span>}
           {hasError    && <span style={{ fontSize: 11, color: '#ef4444' }}>✗ Failed</span>}
+          <button
+            onClick={() => onToggleMinimize(index)}
+            style={{
+              background: 'transparent', border: '1px solid #334155', borderRadius: 5,
+              color: '#94a3b8', padding: '1px 6px', fontSize: 10, cursor: 'pointer',
+              marginLeft: 'auto',
+            }}
+          >
+            {minimizedSteps.has(index) ? '▶' : '▼'}
+          </button>
           <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontSize: 11, color: '#94a3b8' }}>
             <input type="checkbox" checked={step.enabled} onChange={e => onUpdate({ ...step, enabled: e.target.checked })} />
             Enabled
           </label>
         </div>
-        <StepEditor step={step} apps={apps} onChange={onUpdate} />
+
+        {!minimizedSteps.has(index) && (
+          <StepEditor step={step} apps={apps} onChange={onUpdate} />
+        )}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
@@ -262,6 +300,8 @@ export default function TaskStudio({ device, sendCommand, results }) {
   const [completedIndices, setCompletedIndices] = useState([]);
   const [errorIndex, setErrorIndex]             = useState(-1);
   const [runLog, setRunLog]                     = useState([]);
+  const [minimizedSteps, setMinimizedSteps]     = useState(new Set());
+  const [editingPosition, setEditingPosition]   = useState(null); // { index, value }
 
   const [showNewWf, setShowNewWf] = useState(false);
   const [newWfName, setNewWfName] = useState('');
@@ -474,6 +514,26 @@ export default function TaskStudio({ device, sendCommand, results }) {
     [next[idx], next[target]] = [next[target], next[idx]];
     return next;
   });
+
+  const toggleMinimize = (idx) => {
+    setMinimizedSteps(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx); else next.add(idx);
+      return next;
+    });
+  };
+
+  const setStepPosition = (idx, target) => {
+    const t = Math.max(0, Math.min(target, steps.length - 1));
+    if (t === idx) return;
+    setSteps(prev => {
+      const next = [...prev];
+      const [removed] = next.splice(idx, 1);
+      next.splice(t, 0, removed);
+      return next;
+    });
+    setEditingPosition(null);
+  };
 
   const sendAndWait = async (command, params = {}, timeoutMs = 8000) => {
     const token       = localStorage.getItem('admin_token') || localStorage.getItem('user_token');
@@ -804,6 +864,7 @@ export default function TaskStudio({ device, sendCommand, results }) {
                   onUpdate={updated => updateStep(idx, updated)}
                   onDelete={() => deleteStep(idx)}
                   onMove={(i, dir) => moveStep(i, dir)}
+                  onToggleMinimize={() => toggleMinimize(idx)}
                   runningIndex={runningIndex}
                   completedIndices={completedIndices}
                   errorIndex={errorIndex}
