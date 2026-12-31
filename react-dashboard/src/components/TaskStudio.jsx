@@ -709,14 +709,13 @@ export default function TaskStudio({ device, sendCommand, results }) {
                 style={{ background: '#7c3aed', border: 'none', borderRadius: 6, color: '#fff', padding: '6px 14px', fontSize: 12, cursor: 'pointer', fontWeight: 600, opacity: saving ? 0.6 : 1 }}
               >{saving ? '⏳ Saving…' : '💾 Save'}</button>
               <div style={{ flex: 1 }} />
-              {!running ? (
-                <button
-                  onClick={runWorkflow}
-                  disabled={!isOnline || steps.filter(s => s.enabled).length === 0}
-                  title={!isOnline ? 'Device is offline — use Schedule to auto-run when online' : ''}
-                  style={{ background: '#22c55e', border: 'none', borderRadius: 6, color: '#fff', padding: '6px 16px', fontSize: 12, cursor: 'pointer', fontWeight: 700, opacity: (!isOnline || steps.filter(s => s.enabled).length === 0) ? 0.5 : 1 }}
-                >▶ Run Now</button>
-              ) : (
+              <button
+                onClick={runWorkflow}
+                disabled={!isOnline || steps.filter(s => s.enabled).length === 0}
+                title={!isOnline ? 'Device is offline — use Schedule to auto-run when online' : ''}
+                style={{ background: '#22c55e', border: 'none', borderRadius: 6, color: '#fff', padding: '6px 16px', fontSize: 12, cursor: 'pointer', fontWeight: 700, opacity: (!isOnline || steps.filter(s => s.enabled).length === 0) ? 0.5 : 1 }}
+              >▶ Run Now</button>
+              {running && (
                 <button
                   onClick={stopWorkflow}
                   style={{ background: '#ef4444', border: 'none', borderRadius: 6, color: '#fff', padding: '6px 16px', fontSize: 12, cursor: 'pointer', fontWeight: 700 }}
