@@ -188,7 +188,7 @@ function StepEditor({ step, apps, onChange }) {
   }
 }
 
-function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, onToggleMinimize, onSetPosition, runningIndex, completedIndices, errorIndex }) {
+function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, onToggleMinimize, minimizedSteps, editingPosition, setEditingPosition, onSetPosition, runningIndex, completedIndices, errorIndex }) {
   const info = STEP_TYPES.find(s => s.type === step.type);
   const isRunning   = runningIndex === index;
   const isCompleted = completedIndices.includes(index);
@@ -211,9 +211,10 @@ function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, onTogg
         border: `2px solid ${info.color}`, display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: 12, fontWeight: 700, color: isCompleted || isRunning || hasError ? '#fff' : info.color,
         flexShrink: 0, transition: 'all 0.3s', cursor: 'pointer', userSelect: 'none',
-        onClick: () => setEditingPosition({ index, value: index + 1 }),
-        title: `Move step ${index + 1} to position (1-${total})`
-      }}>
+      }}
+        onClick={() => setEditingPosition({ index, value: index + 1 })}
+        title={`Move step ${index + 1} to position (1-${total})`}
+      >
         {editingPosition?.index === index ? (
           <input
             autoFocus
@@ -223,10 +224,10 @@ function StepCard({ step, index, total, apps, onUpdate, onDelete, onMove, onTogg
             max={total}
             onChange={e => setEditingPosition({ ...editingPosition, value: parseInt(e.target.value) || 1 })}
             onBlur={() => {
-              if (editingPosition) setStepPosition(index, editingPosition.value - 1);
+              if (editingPosition) onSetPosition(index, editingPosition.value - 1);
             }}
             onKeyDown={e => {
-              if (e.key === 'Enter' && editingPosition) setStepPosition(index, editingPosition.value - 1);
+              if (e.key === 'Enter' && editingPosition) onSetPosition(index, editingPosition.value - 1);
               if (e.key === 'Escape') setEditingPosition(null);
             }}
             style={{
@@ -865,6 +866,10 @@ export default function TaskStudio({ device, sendCommand, results }) {
                   onDelete={() => deleteStep(idx)}
                   onMove={(i, dir) => moveStep(i, dir)}
                   onToggleMinimize={() => toggleMinimize(idx)}
+                  minimizedSteps={minimizedSteps}
+                  editingPosition={editingPosition}
+                  setEditingPosition={setEditingPosition}
+                  onSetPosition={setStepPosition}
                   runningIndex={runningIndex}
                   completedIndices={completedIndices}
                   errorIndex={errorIndex}
